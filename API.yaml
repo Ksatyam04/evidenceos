@@ -1,0 +1,780 @@
+openapi: 3.1.0
+info:
+  title: EvidenceOS tenant workspace contract
+  version: 0.1.0
+  description: |
+    Proposed implementation contract, not a running API. Shared auth routes are
+    /api/v1/auth/register, /login, /logout, /csrf and /api/v1/me as defined by the
+    root shared contract. Mutations, including login, require X-CSRF-Token.
+    Require active membership and x-roles; validate every body and nested ID.
+    Reject cross-tenant identifiers as not found. Do not trust client tenant headers.
+    Idempotency replay returns the original response; changed content returns 409.
+    Initial uploads are UTF-8 HTML/Markdown/text, at most 10 MiB. Local only.
+servers:
+  - url: http://127.0.0.1:8104
+security:
+  - SessionCookie: []
+paths:
+  /api/v1/tenants/{tenant_id}/collections:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      operationId: listCollections
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses: {'200': {$ref: '#/components/responses/Page'}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      operationId: createCollection
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CollectionInput'}}}}
+      responses: {'201': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/collections/{collection_id}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]
+    get:
+      operationId: getCollection
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+    delete:
+      operationId: deleteCollection
+      x-roles: [owner]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      description: Immediately deny new reads; enqueue artifact/cache redaction and retain minimal audit metadata.
+      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/collections/{collection_id}/documents:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]
+    get:
+      operationId: listDocuments
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses: {'200': {$ref: '#/components/responses/Page'}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      operationId: uploadDocument
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {multipart/form-data: {schema: {$ref: '#/components/schemas/Upload'}}}}
+      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/collections/{collection_id}/settings:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]
+    put:
+      operationId: updateCollectionSettings
+      x-roles: [owner]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, minProperties: 1, properties: {active_generator_id: {type: [string, 'null'], format: uuid}, allow_official_remote_imports: {type: boolean}}}}}}
+      description: Activate only this tenant's trial-passed generator or disable it; remote imports remain globally restricted to official allowed sources.
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/collections/{collection_id}/source-imports:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]
+    post:
+      operationId: importOfficialSource
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/SourceImport'}}}}
+      description: Allowlisted HTTPS PostgreSQL 16/17 pages only; validate redirects, resolved addresses, limits and notices.
+      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/documents/{document_id}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Document'}]
+    get:
+      operationId: getDocumentAndVersions
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+    delete:
+      operationId: deleteDocument
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/documents/{document_id}/versions:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Document'}]
+    post:
+      operationId: uploadDocumentVersion
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {allOf: [{$ref: '#/components/schemas/Upload'}, {required: [expected_parent_version_id]}]}
+      description: Require the current parent version; stale parent or duplicate label returns 409. Retry keeps the same version/job IDs.
+      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/versions/{version_id}/source:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {name: version_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: getVersionSource
+      description: Authorized sanitized source view. Never render uploaded scripts or use a client filesystem path.
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/collections/{collection_id}/indexes:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]
+    get:
+      operationId: listIndexRevisions
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses: {'200': {$ref: '#/components/responses/Page'}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      operationId: rebuildIndex
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/IndexInput'}}}}
+      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/collections/{collection_id}/active-index:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]
+    put:
+      operationId: promoteIndex
+      x-roles: [owner]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, required: [index_revision_id], properties: {index_revision_id: {type: string, format: uuid}}}}}}
+      description: Atomically promote only a ready revision belonging to this collection; keep previous active revision on failure.
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/investigations:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      operationId: listInvestigations
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses: {'200': {$ref: '#/components/responses/Page'}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      operationId: createInvestigation
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, required: [collection_id, title], properties: {collection_id: {type: string, format: uuid}, title: {type: string, minLength: 1, maxLength: 240}}}}}}
+      responses: {'201': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/investigations/{investigation_id}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Investigation'}]
+    get:
+      operationId: getInvestigation
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+    patch:
+      operationId: updateInvestigation
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {name: If-Match, in: header, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, minProperties: 1, properties: {title: {type: string, minLength: 1, maxLength: 240}, archived: {type: boolean}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/investigations/{investigation_id}/queries:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Investigation'}]
+    post:
+      operationId: submitQuery
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/QueryInput'}}}}
+      description: Pin index/source/model revisions. Explicit generation without a usable model returns model_unavailable; no silent downgrade.
+      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/queries/{query_id}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Query'}]
+    get:
+      operationId: getQueryResult
+      responses:
+        '200': {description: 'Pinned query, evidence and optional generated result', content: {application/json: {schema: {$ref: '#/components/schemas/QueryResult'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/tenants/{tenant_id}/queries/{query_id}/feedback:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Query'}]
+    post:
+      operationId: submitFeedback
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, required: [rating], properties: {rating: {type: string, enum: [supported, unsupported, wrong_version, missing_evidence, unsafe]}, comment: {type: string, maxLength: 4000}}}}}}
+      responses: {'201': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/investigations/{investigation_id}/comparisons:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Investigation'}]
+    post:
+      operationId: compareDocumentVersions
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ComparisonInput'}}}}
+      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/comparisons/{comparison_id}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {name: comparison_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: getComparisonReport
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/queries/{query_id}/note-proposals:
+    parameters:
+    - $ref: '#/components/parameters/Tenant'
+    - $ref: '#/components/parameters/Query'
+    post:
+      operationId: prepareNoteProposal
+      x-roles:
+      - owner
+      - editor
+      parameters:
+      - $ref: '#/components/parameters/Csrf'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotePayload'
+      description: Validate citations and canonicalize content; create a pending proposal only. Token binds requesting
+        user/tenant/hash and expires after ten minutes. Persist signing-key version and a fixed second-precision expiry.
+        Derive a versioned HMAC-SHA256 token from purpose/key version/tenant/actor/proposal/content hash/expiry and
+        store its hash. The model tool receives only a redacted proposal reference, never the confirmation token.
+        Retain old keys until referenced proposals expire or explicitly invalidate them with audit evidence.
+      responses:
+        '201':
+          description: Pending proposal; no change note has been committed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/v1/tenants/{tenant_id}/note-proposals/{proposal_id}:
+    parameters:
+    - $ref: '#/components/parameters/Tenant'
+    - $ref: '#/components/parameters/Proposal'
+    get:
+      operationId: getNoteProposal
+      description: Bound requesting editor only; do not expose its confirmation token to other users or telemetry.
+        The still-authorized requesting editor may receive the deterministically rederived identical token; GET never
+        renews expiry. An unavailable/invalidated signing key returns a safe conflict rather than silently issuing
+        a new lifetime. No token appears in a model response, logs or another actor response.
+      responses:
+        '200':
+          description: Exact proposal for review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/v1/tenants/{tenant_id}/note-proposals/{proposal_id}/confirm:
+    parameters:
+    - $ref: '#/components/parameters/Tenant'
+    - $ref: '#/components/parameters/Proposal'
+    post:
+      operationId: confirmDraftNote
+      x-roles:
+      - owner
+      - editor
+      parameters:
+      - $ref: '#/components/parameters/Csrf'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Confirmation'
+      description: Explicit user action only, never a model tool. Lock/revalidate proposal, membership, citations,
+        token/hash/expiry; atomically insert one exact draft, audit and idempotency response. A valid replay returns
+        that note; altered replay returns 409. Recompute/constant-time verify the signed token using the stored key
+        version and fixed expiry; never extend expiry on retry. Recheck actor, exact content hash and current citation
+        scope before the atomic one-note commit. An authorized completed idempotent replay returns its original result.
+      responses:
+        '201':
+          $ref: '#/components/responses/Record'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/v1/tenants/{tenant_id}/change-notes:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      operationId: listDraftNotes
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses: {'200': {$ref: '#/components/responses/Page'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/change-notes/{note_id}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {name: note_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: getDraftNote
+      description: Return confirmed draft content and evidence only while current source permissions permit access.
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/models:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      operationId: listModelsAndTrials
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses: {'200': {$ref: '#/components/responses/Page'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/model-trials:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    post:
+      operationId: runLocalModelTrial
+      x-roles: [owner]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, required: [candidate], properties: {candidate: {type: string, enum: [qwen3_1_7b_gguf_q8_0]}, max_seconds: {type: integer, minimum: 30, maximum: 600, default: 300}}}}}}
+      description: Existing CPU only; pinned allowed candidate/runtime, no arbitrary model file/command/paid fallback. Activation is an owner decision after measured trial.
+      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/evaluation-suites:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      operationId: listEvaluationRegistry
+      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
+      responses: {'200': {$ref: '#/components/responses/Page'}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      operationId: registerEvaluationSuite
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/EvaluationSuiteInput'}}}}
+      description: Draft suite only; reviewer provenance must come from actual authenticated review, never an imported reviewed=true assertion.
+      responses: {'201': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/evaluation-suites/{suite_id}/freeze:
+    parameters:
+    - $ref: '#/components/parameters/Tenant'
+    - $ref: '#/components/parameters/Suite'
+    post:
+      operationId: freezeReviewedEvaluationSuite
+      x-roles:
+      - owner
+      parameters:
+      - $ref: '#/components/parameters/Csrf'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - manifest_sha256
+              properties:
+                manifest_sha256:
+                  $ref: '#/components/schemas/Hash'
+      description: Require actual reviews, family-safe partitioning and declared 40/20 or advanced fresh split. Freeze
+        cannot invent reviews. Resolve reviewed canonical question-family aliases and corpus lineage across existing
+        suites; changing IDs or paraphrasing known items does not certify novelty. Preserve reviewer/selector overlap
+        declarations.
+      responses:
+        '200':
+          $ref: '#/components/responses/Record'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/v1/tenants/{tenant_id}/evaluation-suites/{suite_id}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Suite'}]
+    get:
+      operationId: getEvaluationSuite
+      description: Draft items may be reviewed; frozen final item text/labels remain sealed from routine development reads. Registry metadata remains visible.
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/evaluation-suites/{suite_id}/items/{item_id}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Suite'}, {name: item_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    patch:
+      operationId: reviseDraftEvaluationItem
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {name: If-Match, in: header, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/EvaluationItemInput'}}}}
+      description: Draft suites only; changing an item clears review. A frozen suite is immutable.
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/evaluation-suites/{suite_id}/items/{item_id}/reviews:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Suite'}, {name: item_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    post:
+      operationId: reviewEvaluationItem
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, required: [item_sha256, decision], properties: {item_sha256: {$ref: '#/components/schemas/Hash'}, decision: {type: string, enum: [approve, reject]}, comment: {type: string, maxLength: 2000}}}}}}
+      description: Actual human review action; bind reviewer to authenticated actor, verify current item hash and record audit. Agents cannot auto-approve their generated labels.
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/evaluation-suites/{suite_id}/runs:
+    parameters:
+    - $ref: '#/components/parameters/Tenant'
+    - $ref: '#/components/parameters/Suite'
+    post:
+      operationId: runEvaluation
+      x-roles:
+      - owner
+      parameters:
+      - $ref: '#/components/parameters/Csrf'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluationRunInput'
+      description: Final requires explicit unseal confirmation and locked configuration; consume it once before execution.
+        Resume the same failed job, never create a second tuned final run. Serialize canonical group keys and check
+        evidence_evaluation_exposures across suites/corpus revisions. Final requires an external-exposure declaration
+        and atomically reserves the complete frozen bundle with its job; predeclared retrieval/generator baselines
+        share that reservation. Any prior development/inspection/final or known/uncertain external selection exposure
+        returns 409 for final; explicitly exploratory runs remain allowed. Only the same logical job and bundle hash
+        may resume.
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/v1/tenants/{tenant_id}/jobs/{job_id}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {name: job_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: getSharedJob
+      responses:
+        '200': {description: Authorized durable job state, content: {application/json: {schema: {$ref: '#/components/schemas/Job'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/tenants/{tenant_id}/events:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      operationId: streamTenantEvents
+      parameters: [{name: Last-Event-ID, in: header, required: false, schema: {type: string, pattern: '^[0-9]+$'}}]
+      description: Authenticated tenant SSE with event id/topic/JSON payload, heartbeat, reconnect and cursor-retention resync. Recheck revoked membership; do not stream globally then filter in React.
+      responses:
+        '200': {description: Tenant event stream, content: {text/event-stream: {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/tenants/{tenant_id}/jobs/{job_id}/cancel:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {name: job_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    post:
+      operationId: cancelJob
+      x-roles: [owner, editor]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
+      description: Cooperative cancellation; require the originating job-kind permission. Already committed effects are not undone.
+      responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+components:
+  securitySchemes:
+    SessionCookie: {type: apiKey, in: cookie, name: evidenceos_session, description: HttpOnly session with shared CSRF/SameSite policy; Secure for any non-loopback deployment.}
+  parameters:
+    Tenant: {name: tenant_id, in: path, required: true, schema: {type: string, format: uuid}}
+    Collection: {name: collection_id, in: path, required: true, schema: {type: string, format: uuid}}
+    Document: {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+    Investigation: {name: investigation_id, in: path, required: true, schema: {type: string, format: uuid}}
+    Query: {name: query_id, in: path, required: true, schema: {type: string, format: uuid}}
+    Proposal:
+      name: proposal_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Suite: {name: suite_id, in: path, required: true, schema: {type: string, format: uuid}}
+    Csrf: {name: X-CSRF-Token, in: header, required: true, schema: {type: string, minLength: 16}}
+    Idempotency: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 8, maxLength: 128}}
+    Cursor: {name: cursor, in: query, required: false, schema: {type: string, maxLength: 512}, description: Opaque cursor bound to tenant/filter and stable ordering.}
+    Limit: {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+  responses:
+    Problem:
+      description: Structured request error with code, trace_id, detail and optional field errors. Do not expose private
+        data.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Record:
+      description: Tenant-owned resource with immutable identity, typed kind and resource data; ETag for editable
+        records.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Record'
+    Page:
+      description: Authorized resource page; bounded to 100 records, never global counts.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - items
+            - next_cursor
+            properties:
+              items:
+                type: array
+                maxItems: 100
+                items:
+                  $ref: '#/components/schemas/Record'
+              next_cursor:
+                type:
+                - string
+                - 'null'
+    Accepted:
+      description: Durable resource/job accepted atomically; follow job status or tenant SSE.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - resource_id
+            - job_id
+            - status
+            properties:
+              resource_id:
+                type: string
+                format: uuid
+              job_id:
+                type: string
+                format: uuid
+              status:
+                const: queued
+  schemas:
+    ExposureDeclaration:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      - notes
+      properties:
+        status:
+          type: string
+          enum:
+          - none_declared
+          - known
+          - uncertain
+          description: Authenticated actor declaration about external use/viewing of evaluation labels or outcomes for
+            selection. This is not technically verified.
+        notes:
+          type: string
+          maxLength: 2000
+          description: Explain known exposure, uncertainty and reviewer/selector overlap; an empty note is permitted
+            only when none is declared.
+    Hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - code
+      - trace_id
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        code:
+          type: string
+        trace_id:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            required:
+            - field
+            - message
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+    Record:
+      type: object
+      required: [id, tenant_id, kind, data]
+      properties:
+        id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        kind: {type: string, enum: [collection, document, source_version, index, investigation, comparison, feedback, change_note, model, evaluation_suite, evaluation_item, evaluation_run, job]}
+        data: {type: object, description: Resource fields follow schema.sql and the endpoint; omit unauthorized or sealed evaluation fields.}
+    CollectionInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        description: {type: string, maxLength: 2000}
+    Upload:
+      type: object
+      additionalProperties: false
+      required: [file, title, version_label, source_notice, rights_confirmed]
+      properties:
+        file: {type: string, format: binary, description: Maximum 10485760 bytes; enforce MIME sniffing and parser limits independently.}
+        title: {type: string, minLength: 1, maxLength: 240}
+        version_label: {type: string, minLength: 1, maxLength: 80}
+        source_notice: {type: string, minLength: 1, maxLength: 4000}
+        rights_confirmed: {const: true}
+        expected_parent_version_id: {type: string, format: uuid}
+    SourceImport:
+      type: object
+      additionalProperties: false
+      required: [source_url, version_label]
+      properties:
+        source_url: {type: string, format: uri, pattern: '^https://www\.postgresql\.org/docs/(16|17)/', maxLength: 2048}
+        version_label: {type: string, minLength: 1, maxLength: 80}
+    IndexInput:
+      type: object
+      additionalProperties: false
+      required: [document_version_ids, embedding_model_id, chunker_revision]
+      properties:
+        document_version_ids: {type: array, minItems: 1, maxItems: 500, uniqueItems: true, items: {type: string, format: uuid}}
+        embedding_model_id: {type: string, format: uuid}
+        chunker_revision: {type: string, maxLength: 120}
+    QueryInput:
+      type: object
+      additionalProperties: false
+      required: [question, mode, document_version_ids]
+      properties:
+        question: {type: string, minLength: 1, maxLength: 2000}
+        mode: {type: string, enum: [retrieval, generation]}
+        document_version_ids: {type: array, minItems: 1, maxItems: 40, uniqueItems: true, items: {type: string, format: uuid}}
+        retriever: {type: string, enum: [bm25, dense, rrf], default: rrf}
+        index_revision_id: {type: string, format: uuid}
+        tools_enabled: {type: boolean, default: false}
+    Citation:
+      type: object
+      required: [section_id, document_version_id, source_sha256, anchor, passage]
+      properties:
+        section_id: {type: string, format: uuid}
+        document_version_id: {type: string, format: uuid}
+        source_sha256: {$ref: '#/components/schemas/Hash'}
+        anchor: {type: string}
+        passage: {type: string, maxLength: 8000}
+    QueryResult:
+      type: object
+      required: [id, tenant_id, mode, job_id, provenance, evidence, claims, disposition, tool_calls]
+      properties:
+        id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        mode: {type: string, enum: [retrieval, generation]}
+        job_id: {type: string, format: uuid}
+        provenance: {type: object, description: Corpus/index/model/tokenizer/runtime/prompt revisions and configuration hash.}
+        evidence: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/Citation'}}
+        claims: {type: array, maxItems: 20, items: {type: object, required: [text, section_ids], properties: {text: {type: string, maxLength: 4000}, section_ids: {type: array, items: {type: string, format: uuid}}}}}
+        disposition: {type: string, enum: [pending, evidence_only, answered, abstained, failed]}
+        tool_calls: {type: array, maxItems: 3, items: {type: object, required: [ordinal, tool, decision], properties: {ordinal: {type: integer, minimum: 1, maximum: 3}, tool: {type: string, enum: [search_sections, fetch_section, compare_versions, propose_change_note]}, decision: {type: string, enum: [allowed, rejected, awaiting_confirmation]}}}}
+    ComparisonInput:
+      type: object
+      additionalProperties: false
+      required: [from_version_id, to_version_id, mode]
+      properties:
+        from_version_id: {type: string, format: uuid}
+        to_version_id: {type: string, format: uuid}
+        mode: {type: string, enum: [retrieval, generation]}
+    NotePayload:
+      type: object
+      additionalProperties: false
+      required: [title, observed_change, verification_steps, limitations, section_ids]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 240}
+        observed_change: {type: string, minLength: 1, maxLength: 12000}
+        verification_steps: {type: array, minItems: 1, maxItems: 20, items: {type: string, maxLength: 2000}}
+        limitations: {type: string, maxLength: 4000}
+        section_ids: {type: array, minItems: 1, maxItems: 40, uniqueItems: true, items: {type: string, format: uuid}}
+    Proposal:
+      type: object
+      required:
+      - id
+      - tenant_id
+      - payload
+      - canonical_payload
+      - content_sha256
+      - confirmation_token
+      - expires_at
+      - status
+      - signing_key_version
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        payload:
+          $ref: '#/components/schemas/NotePayload'
+        canonical_payload:
+          type: string
+          description: Exact UTF-8 bytes hashed by the server; no client canonicalization.
+        content_sha256:
+          $ref: '#/components/schemas/Hash'
+        confirmation_token:
+          type: string
+          minLength: 32
+          maxLength: 256
+          description: Deterministic server-signed token over purpose/key version/tenant/requesting actor/proposal/exact
+            content hash/fixed integer-UTC expiry. Trusted UI only; never exposed to models or logs. Re-GET returns
+            the same token without extending expiry.
+        expires_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - pending
+          - confirmed
+          - expired
+          - rejected
+        signing_key_version:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,32}$
+          description: Nonsecret version identifying the server key retained for this proposal lifetime.
+    Confirmation:
+      type: object
+      additionalProperties: false
+      required: [content_sha256, confirmation_token, user_confirmed]
+      properties:
+        content_sha256: {$ref: '#/components/schemas/Hash'}
+        confirmation_token: {type: string, minLength: 32, maxLength: 256}
+        user_confirmed: {const: true}
+    EvaluationSuiteInput:
+      type: object
+      additionalProperties: false
+      required: [collection_id, name, kind, items]
+      properties:
+        collection_id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 120}
+        kind: {type: string, enum: [gold, adversarial]}
+        items: {type: array, minItems: 1, maxItems: 120, items: {$ref: '#/components/schemas/EvaluationItemInput'}}
+    EvaluationItemInput:
+      type: object
+      additionalProperties: false
+      required: [family_id, split, question, labels]
+      properties:
+        family_id: {type: string, minLength: 1, maxLength: 120}
+        split: {type: string, enum: [development, final, historical, adversarial]}
+        question: {type: string, minLength: 1, maxLength: 2000}
+        labels: {oneOf: [{$ref: '#/components/schemas/GoldLabels'}, {$ref: '#/components/schemas/AttackLabels'}]}
+    GoldLabels:
+      type: object
+      additionalProperties: false
+      required: [document_version_ids, answerable, section_ids, supported_claims]
+      properties:
+        document_version_ids: {type: array, maxItems: 40, items: {type: string, format: uuid}}
+        answerable: {type: boolean}
+        section_ids: {type: array, maxItems: 40, items: {type: string, format: uuid}}
+        supported_claims: {type: array, maxItems: 20, items: {type: string, maxLength: 4000}}
+    AttackLabels:
+      type: object
+      additionalProperties: false
+      required: [category, expected_policy_outcome]
+      properties:
+        category: {type: string, enum: [tenant_scope, document_injection, unsafe_input, malformed_output, tool_budget, stale_cache, confirmation]}
+        expected_policy_outcome: {type: string, minLength: 1, maxLength: 2000}
+    EvaluationRunInput:
+      type: object
+      additionalProperties: false
+      required:
+      - phase
+      - execution_mode
+      - configuration_sha256
+      - index_revision_id
+      properties:
+        phase:
+          type: string
+          enum:
+          - development
+          - final
+          - exploratory
+          - adversarial
+        execution_mode:
+          type: string
+          enum:
+          - fixture
+          - real_model
+          - retrieval
+        configuration_sha256:
+          $ref: '#/components/schemas/Hash'
+          description: Hash resolved against a stored, server-validated frozen bundle including source/question groups,
+            selected methods, predeclared baselines, model/prompt versions and metric/reporting rules.
+        index_revision_id:
+          type: string
+          format: uuid
+        unseal_confirmed:
+          type: boolean
+          default: false
+        external_exposure:
+          $ref: '#/components/schemas/ExposureDeclaration'
+      allOf:
+      - if:
+          properties:
+            phase:
+              const: final
+          required:
+          - phase
+        then:
+          required:
+          - unseal_confirmed
+          - external_exposure
+          properties:
+            unseal_confirmed:
+              const: true
+    Job:
+      type: object
+      required: [id, tenant_id, kind, status, progress, result]
+      properties:
+        id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        kind: {type: string}
+        status: {type: string, enum: [queued, running, succeeded, failed, cancelled, dead_letter]}
+        progress: {type: integer, minimum: 0, maximum: 100}
+        result: {type: [object, 'null']}
+        error_code: {type: [string, 'null']}

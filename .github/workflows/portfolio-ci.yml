@@ -1,0 +1,43 @@
+name: Portfolio CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Check Python source and run backend unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f requirements.txt ]; then python -m pip install -r requirements.txt; fi
+          if [ -f backend/requirements.txt ]; then python -m pip install -r backend/requirements.txt; fi
+          if [ -d backend ]; then python -m compileall -q backend; fi
+          if [ -d backend/tests ]; then python -m unittest discover -s backend/tests -v; fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: hashFiles('package-lock.json', 'frontend/package-lock.json') != ''
+        with:
+          node-version: '24'
+      - name: Test and build the frontend
+        if: hashFiles('package-lock.json', 'frontend/package-lock.json') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f frontend/package-lock.json ]; then cd frontend; fi
+          npm ci
+          npm test
+          npm run build
