@@ -1,5 +1,6 @@
 # evidenceos changelog
 
-## Unreleased — specification initialized
+## Unreleased
 
-Implementation contracts, task graph, prompts and learning boundaries were copied into this repository. Application code is not yet implemented. Subsequent entries must describe actual behavior and tested fixes.
+- E00 added the native Windows doctor and recorded the hardware, configured PostgreSQL roles, development ports and zero-spend setup.
+- The initial repository contains implementation contracts, task graph, prompts and learning boundaries. Application code awaits its foundation tasks.
