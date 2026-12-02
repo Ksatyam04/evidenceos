@@ -10,6 +10,10 @@ The E00 doctor is a standalone Python command with no application dependencies. 
 - Vite serves the React/TypeScript connection panel from the frontend root and proxies the two health paths to the loopback API. The panel displays pending, ready, database-unavailable and API-unavailable states and can retry. Vite environment-file loading is disabled.
 - Smoke and browser verification use ephemeral loopback endpoints. Each verification run builds into its own directory. The browser check exercises that build with actual readiness and simulates a disconnect before confirming recovery against the live API. The verification manifest identifies the base commit and working tree, records the Python runtime and check outcomes, and lists available artifacts in ignored `.cache/verification`.
 
+## E08 hardware trial
+
+`scripts/model_trial.py` runs a standalone Windows CPU probe within the project cache. It checks the official model and runtime archive digests before starting a single authenticated llama.cpp process at `127.0.0.1:8080`. The script exercises the GGUF chat template using fixed synthetic evidence and records token counts, timing, output checks and Windows process memory counters. It stops its child process after completion or a timeout or resource failure. It operates independently of FastAPI, the worker and PostgreSQL. The [trial runbook](model-trial.md) records the exact pins, limits and observed results.
+
 ## Product design
 
 ```mermaid

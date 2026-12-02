@@ -1,12 +1,8 @@
 # Latest local verification
 
-Recorded 2026-12-01T14:35:18+00:00 for E01.
-Task acceptance status complete.
+Recorded 2026-12-02T07:07:03+00:00 for E08.
+Task acceptance status incomplete.
 
 | Check | Exit code |
 |---|---:|
 | project-test | 0 |
-| project-smoke | 0 |
-| project-verify | 0 |
-| npm-test | 0 |
-| npm-build | 0 |

@@ -337,17 +337,24 @@ def main():
         "smoke": "Run isolated fixture processing and live API/DB checks",
         "test": "Run the backend fixture and HTTP contract tests",
         "verify": "Run backend, smoke, frontend and browser checks with a manifest",
+        "model-trial": "Measure the pinned Qwen CPU candidate with synthetic prompts",
     }
     subparsers = parser.add_subparsers(dest="command", required=True)
     for command, help_text in commands.items():
-        subparsers.add_parser(command, help=help_text)
-    command = parser.parse_args().command
-    if command == "doctor":
+        subparser = subparsers.add_parser(command, help=help_text)
+        if command == "model-trial":
+            subparser.add_argument("--no-mmap", action="store_true", help="Load model tensors without memory mapping")
+    args = parser.parse_args()
+    if args.command == "doctor":
         return doctor()
+    if args.command == "model-trial":
+        from scripts.model_trial import run
+
+        return run(no_mmap=args.no_mmap)
 
     from scripts.foundation import run
 
-    return run(command)
+    return run(args.command)
 
 
 if __name__ == "__main__":

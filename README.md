@@ -33,7 +33,11 @@ Open `http://127.0.0.1:5104` and use **Check connection** to refresh readiness. 
 
 Commands that require a service or dependency exit nonzero when it is unavailable. `verify` records failures and uses isolated HTTP ports. The fixture worker operates on checked-in synthetic inputs. The database probe reads catalog metadata using the configured runtime role, and development data stays intact.
 
-Authenticated ingestion and retrieval, the PostgreSQL-backed job worker, model generation and evaluation are later milestones. The AI-assisted foundation supplies engineering evidence for its fixture scope. Human review and the one-time holdout are governed by the [evaluation contract](ML_EVALUATION.md).
+Authenticated ingestion and retrieval, the PostgreSQL-backed job worker, and product generation and evaluation are later milestones. Human review and the one-time holdout are governed by the [evaluation contract](ML_EVALUATION.md).
+
+## Measure local CPU generation
+
+Run `python -m scripts.project model-trial` after staging the two pinned artifacts from the [E08 Windows runbook](docs/model-trial.md). The command verifies SHA-256 hashes, launches one temporary CPU server on loopback, and records timing, working-set memory, and output checks from ten fixed synthetic prompts. It exits nonzero on a missing prerequisite or failed trial and saves a report with the observed blocker.
 
 ## Project documentation
 
