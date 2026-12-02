@@ -1,0 +1,71 @@
+:root {
+  font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+  color: #0f172a;
+  background: #f8fafc;
+  font-synthesis: none;
+  --muted: #475569;
+  --border: #cbd5e1;
+  --primary: #1d4ed8;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 28px; }
+h2 { font-size: 18px; }
+.frame { width: min(100% - 32px, 960px); margin-inline: auto; }
+
+.site-header { border-bottom: 1px solid var(--border); background: #fff; }
+.site-header-content {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  padding-block: 12px;
+}
+.brand { font-size: 19px; font-weight: 700; }
+.mode { color: var(--muted); font-size: 14px; }
+main { padding-block: 40px; }
+.intro { margin-top: 8px; color: var(--muted); }
+.panel {
+  margin-top: 24px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+.panel > p, .status { margin-top: 12px; color: var(--muted); }
+.status-title { font-weight: 650; color: #0f172a; }
+.status-title.ready { color: #166534; }
+.status-title.unavailable, .status-title.offline { color: #b91c1c; }
+button {
+  margin-top: 16px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--primary);
+  border-radius: 6px;
+  background: var(--primary);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+button:enabled { cursor: pointer; }
+button:enabled:hover { background: #1e40af; }
+button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+button:disabled { background: #e2e8f0; color: #475569; border-color: var(--border); }
+pre {
+  margin: 16px 0 0;
+  padding: 12px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+code { font: 14px/1.5 Consolas, monospace; }
+
+@media (max-width: 540px) {
+  main { padding-block: 24px; }
+  .panel { padding: 16px; }
+}

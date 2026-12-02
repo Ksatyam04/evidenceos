@@ -1,0 +1,272 @@
+"""Run and verify the executable E01 foundation."""
+
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+from threading import Thread
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import ProxyHandler, build_opener
+
+from backend.app import fixtures
+from scripts.project import API_PORT, DB_HOST, ROOT, ProbeError, runtime_database
+
+
+SOURCE = ROOT / "data" / "fixtures" / "foundation.json"
+CACHE = ROOT / ".cache"
+DEFAULT_FIXTURES = CACHE / "foundation"
+FIXTURE_MODE = "synthetic_fixture"
+
+
+def seed(directory=DEFAULT_FIXTURES):
+    digest = fixtures.seed(SOURCE, directory)
+    print(f"Staged synthetic fixture job ({digest}).")
+
+
+def worker(directory=DEFAULT_FIXTURES):
+    count = fixtures.process(SOURCE, directory)
+    print(f"Verified {count} synthetic fixture cases.")
+
+
+def listener(port):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if sys.platform == "win32":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        sock.bind((DB_HOST, port))
+    except OSError:
+        sock.close()
+        raise ProbeError(f"cannot bind API to {DB_HOST}:{port}") from None
+    return sock
+
+
+def api_server():
+    from uvicorn import Config, Server
+
+    from backend.app.main import app
+
+    return Server(Config(app, log_level="warning", access_log=False))
+
+
+def serve():
+    server = api_server()
+    runtime_database()
+    with listener(API_PORT) as sock:
+        print(f"Serving the fixture foundation API at http://{DB_HOST}:{API_PORT}.", flush=True)
+        server.run(sockets=[sock])
+        if not server.started:
+            raise ProbeError("API did not start")
+
+
+@contextmanager
+def live_api():
+    server = api_server()
+    with listener(0) as sock:
+        port = sock.getsockname()[1]
+        thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 10
+            while not server.started:
+                if not thread.is_alive() or time.monotonic() >= deadline:
+                    raise ProbeError("verification API did not start")
+                time.sleep(0.025)
+            yield port
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
+            if thread.is_alive():
+                raise ProbeError("verification API did not stop")
+
+
+def check_health(port, endpoint):
+    # Never use workstation HTTP proxy settings for the loopback check.
+    opener = build_opener(ProxyHandler({}))
+    try:
+        with opener.open(f"http://{DB_HOST}:{port}/health/{endpoint}", timeout=12) as response:
+            if (
+                response.status == 200
+                and response.headers.get("Cache-Control") == "no-store"
+                and json.load(response) == {"status": "ok"}
+            ):
+                return
+    except HTTPError as exc:
+        raise ProbeError(f"API {endpoint} returned HTTP {exc.code}") from None
+    except (URLError, ValueError, TimeoutError):
+        raise ProbeError(f"API {endpoint} response unavailable or invalid") from None
+    raise ProbeError(f"API {endpoint} response did not match the foundation contract")
+
+
+def smoke():
+    CACHE.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="smoke-", dir=CACHE) as path:
+        directory = Path(path)
+        seed(directory)
+        worker(directory)
+        report = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+        if report.get("passed") is not True or report.get("mode") != FIXTURE_MODE:
+            raise ProbeError("worker did not produce a passing synthetic report")
+        status = runtime_database()
+        with live_api() as port:
+            check_health(port, "live")
+            check_health(port, "ready")
+    print(
+        "Live and ready HTTP checks passed using the configured runtime identity "
+        f"on PostgreSQL server version {status['server_version_num']}."
+    )
+
+
+def test():
+    # The requested target and method count matter: unittest discovery alone
+    # exits zero on an empty suite.
+    import unittest
+
+    suite = unittest.defaultTestLoader.discover(str(ROOT / "backend" / "tests"))
+    if not suite.countTestCases():
+        raise ProbeError("backend test discovery found no tests")
+    return int(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())
+
+
+def timestamp():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def run_check(checks, name, display, argv, *, env=None):
+    started = time.monotonic()
+    error = None
+    try:
+        result = subprocess.run(argv, cwd=ROOT, env=env, capture_output=True, timeout=120)
+        exit_code = result.returncode
+        if exit_code and name in {"smoke", "browser"}:
+            prefix = {"smoke": "smoke failed (", "browser": "Browser verification failed during "}[name]
+            lines = result.stderr.decode("utf-8", errors="replace").splitlines()
+            error = next((line for line in lines if line.startswith(prefix)), None)
+        if exit_code and error is None:
+            error = "command failed; run it directly for details"
+    except subprocess.TimeoutExpired:
+        exit_code, error = 124, "command timed out"
+    except OSError:
+        exit_code, error = 1, "could not launch command"
+    entry = {
+        "name": name, "command": display, "exit_code": exit_code,
+        "elapsed_seconds": round(time.monotonic() - started, 3),
+    }
+    if error:
+        entry["error"] = error
+    checks.append(entry)
+    print(f"{name} exited {exit_code}" + (f" ({error})" if error else ""), flush=True)
+    return exit_code
+
+
+def head_commit():
+    git = shutil.which("git")
+    if git is None:
+        return None
+    try:
+        result = subprocess.run([git, "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    value = result.stdout.strip()
+    if result.returncode or len(value) != 40 or any(c not in b"0123456789abcdef" for c in value):
+        return None
+    return value.decode("ascii")
+
+
+def verify():
+    started = timestamp()
+    run_root = CACHE / "verification"
+    run_root.mkdir(parents=True, exist_ok=True)
+    directory = Path(tempfile.mkdtemp(prefix=f"{started.replace(':', '')[:15]}-", dir=run_root))
+    checks = []
+    for name in ("test", "smoke"):
+        display = f"python -m scripts.project {name}"
+        run_check(checks, name, display, [sys.executable, "-m", "scripts.project", name])
+
+    npm = shutil.which("npm.cmd" if sys.platform == "win32" else "npm")
+    npm_env = dict(os.environ, npm_config_cache=str(CACHE / "npm"))
+    build_directory = directory / "dist"
+    # Vite resolves relative output paths from the frontend root.
+    build_argument = (Path("..") / build_directory.relative_to(ROOT)).as_posix()
+    frontend_checks = (
+        ("frontend-test", ["test"]),
+        ("frontend-build", ["run", "build", "--", "--outDir", build_argument]),
+    )
+    for name, args in frontend_checks:
+        display = " ".join(["npm", *args])
+        if npm:
+            run_check(checks, name, display, [npm, *args], env=npm_env)
+        else:
+            record_unavailable(checks, name, display, "npm unavailable on PATH")
+
+    browser_command = "npm run test:browser"
+    if checks[-1]["exit_code"]:
+        record_unavailable(checks, "browser", browser_command, "frontend build did not pass")
+    else:
+        try:
+            with live_api() as port:
+                temp = str(directory / "browser-temp")
+                Path(temp).mkdir()
+                env = dict(npm_env, EVIDENCEOS_TEST_API_PORT=str(port),
+                           EVIDENCEOS_BROWSER_ARTIFACT_DIR=str(directory),
+                           TMP=temp, TEMP=temp, TMPDIR=temp)
+                run_check(checks, "browser", browser_command, [npm, "run", "test:browser"], env=env)
+        except ImportError:
+            record_unavailable(checks, "browser", browser_command, "API Python dependencies unavailable")
+        except ProbeError as exc:
+            record_unavailable(checks, "browser", browser_command, str(exc))
+
+    manifest = directory / "manifest.json"
+    passed = all(check["exit_code"] == 0 for check in checks)
+    fixtures.write_json(manifest, {
+        "scope": "E01 foundation",
+        "mode": FIXTURE_MODE,
+        "started_at": started,
+        "finished_at": timestamp(),
+        "head_commit": head_commit(),
+        "source": "working tree",
+        "python_version": sys.version.split()[0],
+        "passed": passed,
+        "checks": checks,
+        "artifacts": sorted(path.relative_to(ROOT).as_posix() for path in directory.iterdir()
+                            if path.is_file() or path == build_directory),
+    })
+    print(f"Verification manifest written to {manifest.relative_to(ROOT)}.")
+    return int(not passed)
+
+
+def record_unavailable(checks, name, display, reason):
+    checks.append({"name": name, "command": display, "exit_code": 1, "error": reason})
+    print(f"{name} unavailable ({reason})", file=sys.stderr)
+
+
+def run(command):
+    requires_app = {"serve", "smoke", "test", "verify"}
+    interpreter = ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    if command in requires_app and sys.prefix == sys.base_prefix and interpreter.is_file():
+        try:
+            return subprocess.call([str(interpreter), "-m", "scripts.project", command], cwd=ROOT)
+        except OSError:
+            print("Project Python environment could not start.", file=sys.stderr)
+            return 1
+        except KeyboardInterrupt:
+            return 130
+
+    actions = {"seed": seed, "worker": worker, "serve": serve, "smoke": smoke, "test": test, "verify": verify}
+    try:
+        return actions[command]() or 0
+    except (ProbeError, fixtures.FixtureError) as exc:
+        print(f"{command} failed ({exc}).", file=sys.stderr)
+    except ImportError:
+        print(f"{command} failed (Python dependencies unavailable; install backend/requirements.txt).", file=sys.stderr)
+    except (OSError, ValueError):
+        print(f"{command} failed (required project artifact unavailable or invalid).", file=sys.stderr)
+    except KeyboardInterrupt:
+        return 130
+    return 1

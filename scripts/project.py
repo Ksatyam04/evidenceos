@@ -1,4 +1,4 @@
-"""EvidenceOS project commands. The E00 foundation provides the native doctor."""
+"""EvidenceOS native diagnostics and foundation commands."""
 
 import argparse
 import json
@@ -17,6 +17,7 @@ DB_HOST = "127.0.0.1"
 DB_PORT = 5433
 DB_NAME = "evidenceos_dev"
 DB_SETTINGS = ("MIGRATION_DATABASE_URL", "DATABASE_URL")
+API_PORT = 8104
 
 WINDOWS_INVENTORY = r"""
 $ErrorActionPreference = 'Stop'
@@ -244,6 +245,30 @@ def inventory_database():
     return statuses, failures
 
 
+def runtime_database():
+    """Check the service using only the configured non-owner runtime identity."""
+    psql = shutil.which("psql.exe" if sys.platform == "win32" else "psql")
+    if psql is None:
+        raise ProbeError("configured psql unavailable on PATH")
+    connection = database_connection(database_settings().get("DATABASE_URL", ""))
+    status = database_status(psql, connection)
+    elevated = (
+        "superuser", "bypass_rls", "database_owner", "can_set_database_owner_role",
+        "public_schema_create",
+    )
+    if (
+        int(status["server_version_num"]) // 10000 != 17
+        or status["server_port"] != str(DB_PORT)
+        or status["ipv4_loopback"] != "t"
+        or status["expected_database"] != "t"
+        or status["public_schema_usage"] != "t"
+        or status["public_tables_owned"] != "0"
+        or any(status[field] == "t" for field in elevated)
+    ):
+        raise ProbeError("PostgreSQL 17 runtime identity or target failed prerequisite checks")
+    return status
+
+
 def doctor():
     if sys.platform != "win32":
         print("Doctor requires the native Windows environment.", file=sys.stderr)
@@ -304,9 +329,25 @@ def doctor():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("doctor",))
-    parser.parse_args()
-    return doctor()
+    commands = {
+        "doctor": "Check native runtimes, ports and the configured database roles",
+        "seed": "Stage the checked-in synthetic fixture job",
+        "worker": "Process the staged synthetic fixture job once",
+        "serve": "Serve the foundation API on 127.0.0.1:8104",
+        "smoke": "Run isolated fixture processing and live API/DB checks",
+        "test": "Run the backend fixture and HTTP contract tests",
+        "verify": "Run backend, smoke, frontend and browser checks with a manifest",
+    }
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    for command, help_text in commands.items():
+        subparsers.add_parser(command, help=help_text)
+    command = parser.parse_args().command
+    if command == "doctor":
+        return doctor()
+
+    from scripts.foundation import run
+
+    return run(command)
 
 
 if __name__ == "__main__":

@@ -40,7 +40,23 @@ Keep DATABASE_URL and MIGRATION_DATABASE_URL in the ignored .env.local. The doct
 
 ## Zero-spend setup decisions
 
-- Use native Python 3.12 and Node 24. E01 will create the project environment, pin application dependencies, and implement the application commands. Use the existing PostgreSQL instance and separate migration/runtime roles. Keep Redis, Docker, WSL and hosted services outside the required path.
+- Use native Python 3.12 and Node 24. Use the existing PostgreSQL instance and separate migration/runtime roles. Redis, Docker, WSL and hosted services are optional for local development.
 - Preserve the existing database and its contents. Before E02 applies shared/core.sql and schema.sql in that order, identify a dedicated migration-test target on the same service and check the runtime grants there.
 - Start the E08 llama.cpp trial on the existing CPU after E01. Recheck free RAM before loading the pinned Qwen3-1.7B Q8_0 candidate, bound context and concurrency, and record real peak RAM, latency and artifact revisions. Low available RAM makes fit and performance uncertain. The optional model adapter stays on loopback and the trial has no paid fallback.
 - Use synthetic fixtures initially. Retain the applicable PostgreSQL source notices and record pinned model/runtime revisions, licenses and hashes when acquired. Keep uploaded data, model weights, credentials and raw logs private. Gold labels require actual human review, development drives all selection, and the final holdout is unsealed once after configuration lock. See [source notices](../shared/SOURCES.md) and the [evaluation contract](../ML_EVALUATION.md).
+
+## Run E01
+
+Set up dependencies in the project directory if its virtual environment or npm modules are missing.
+
+~~~powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --no-cache-dir -r backend/requirements.txt
+npm.cmd ci --cache .cache/npm
+~~~
+
+Use `python -m scripts.project` with Python 3.12. Commands that need application libraries use `.venv` automatically when launched with the system interpreter. You can also run `.\.venv\Scripts\python.exe -m scripts.project` directly. Use `npm.cmd` if PowerShell selects a restricted npm wrapper.
+
+Run `python -m scripts.project verify` with the existing PostgreSQL service reachable and the local configuration readable. It uses the installed Microsoft Edge by default. Set `EVIDENCEOS_BROWSER_EXECUTABLE` to an existing compatible Chromium executable if needed. Each run uses an isolated browser profile and build directory under the project cache.
+
+`serve` validates the runtime database prerequisite before starting. A port conflict, unreadable `.env.local`, missing `psql` or failed database connection produces an explicit nonzero exit for the dependent command. Smoke and browser verification use ephemeral API and frontend ports and read-only database probes. A clean-schema migration test belongs in a separate disposable target on the existing service for E02.

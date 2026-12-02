@@ -1,0 +1,68 @@
+[
+  {
+    "id": "plain-text-provenance",
+    "kind": "text",
+    "bytes_base64": "aGVsbG8K",
+    "expected": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03"
+  },
+  {
+    "id": "invalid-utf8",
+    "kind": "text",
+    "bytes_base64": "/w==",
+    "expected": "invalid_encoding"
+  },
+  {
+    "id": "embedded-nul",
+    "kind": "text",
+    "bytes_base64": "QQBC",
+    "expected": "invalid_text"
+  },
+  {
+    "id": "owner-write",
+    "kind": "membership",
+    "membership": {"tenant": "fixture-a", "active": true, "role": "owner"},
+    "tenant": "fixture-a",
+    "write": true,
+    "expected": "allowed"
+  },
+  {
+    "id": "editor-write",
+    "kind": "membership",
+    "membership": {"tenant": "fixture-a", "active": true, "role": "editor"},
+    "tenant": "fixture-a",
+    "write": true,
+    "expected": "allowed"
+  },
+  {
+    "id": "viewer-read",
+    "kind": "membership",
+    "membership": {"tenant": "fixture-a", "active": true, "role": "viewer"},
+    "tenant": "fixture-a",
+    "write": false,
+    "expected": "allowed"
+  },
+  {
+    "id": "viewer-write-denied",
+    "kind": "membership",
+    "membership": {"tenant": "fixture-a", "active": true, "role": "viewer"},
+    "tenant": "fixture-a",
+    "write": true,
+    "expected": "denied"
+  },
+  {
+    "id": "cross-tenant-read-denied",
+    "kind": "membership",
+    "membership": {"tenant": "fixture-b", "active": true, "role": "owner"},
+    "tenant": "fixture-a",
+    "write": false,
+    "expected": "denied"
+  },
+  {
+    "id": "revoked-editor-denied",
+    "kind": "membership",
+    "membership": {"tenant": "fixture-a", "active": false, "role": "editor"},
+    "tenant": "fixture-a",
+    "write": true,
+    "expected": "denied"
+  }
+]
