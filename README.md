@@ -25,7 +25,7 @@ Open `http://127.0.0.1:5104` and use **Check connection** to refresh readiness. 
 | `python -m scripts.project doctor` | Native tools, resources, ports and both configured database roles. Run before starting the local servers. |
 | `python -m scripts.project seed` | Stages the checked-in synthetic job with a source digest in `.cache/foundation`. |
 | `python -m scripts.project worker` | Processes that fixture job once and writes the expected and observed results to `.cache/foundation/report.json`. Run `seed` first. |
-| `python -m scripts.project test` | Backend tests for the fixture runner, synthetic membership rules, shared health API contract and CLI failures when `psql` is unavailable. |
+| `python -m scripts.project test` | Backend tests for the bounded upload parser, foundation fixtures, shared health API contract and CLI failures when `psql` is unavailable. |
 | `python -m scripts.project smoke` | Stages and checks fixtures in a temporary project directory, then exercises live HTTP liveness and readiness using the existing runtime database identity. |
 | `npm test` | React tests for connection status, failure and retry. |
 | `npm run build` | Strict TypeScript checks and a Vite build in `frontend/dist`. |
@@ -34,6 +34,10 @@ Open `http://127.0.0.1:5104` and use **Check connection** to refresh readiness. 
 Commands that require a service or dependency exit nonzero when it is unavailable. `verify` records failures and uses isolated HTTP ports. The fixture worker operates on checked-in synthetic inputs. The database probe reads catalog metadata using the configured runtime role, and development data stays intact.
 
 Authenticated ingestion and retrieval, the PostgreSQL-backed job worker, and product generation and evaluation are later milestones. Human review and the one-time holdout are governed by the [evaluation contract](ML_EVALUATION.md).
+
+## Check upload parsing offline
+
+`python -m unittest backend.tests.test_upload_parser -v` runs the synthetic HTML, Markdown and plain-text cases using Python alone. It verifies strict UTF-8, rejection of unsafe filenames and disguised binary files, and limits of 10 MiB per upload, 2 million extracted characters, 20,000 chunks and 60 seconds per parser subprocess. The parser accepts quarantined bytes and returns plain-text sections, anchors, chunks and source provenance. The [parser architecture](docs/architecture.md#e04-upload-parser) describes the handoff from quarantine and how to render the extracted text.
 
 ## Measure local CPU generation
 

@@ -1,0 +1,3 @@
+Résumé of the synthetic service.
+  status --quiet
+<example>is literal text</example>
