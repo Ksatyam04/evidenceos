@@ -105,6 +105,8 @@ def check_health(port, endpoint):
 
 
 def smoke():
+    from scripts.database import Database, test_migrations
+
     CACHE.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="smoke-", dir=CACHE) as path:
         directory = Path(path)
@@ -121,6 +123,7 @@ def smoke():
         "Live and ready HTTP checks passed using the configured runtime identity "
         f"on PostgreSQL server version {status['server_version_num']}."
     )
+    test_migrations(Database())
 
 
 def test():
@@ -225,7 +228,7 @@ def verify():
     manifest = directory / "manifest.json"
     passed = all(check["exit_code"] == 0 for check in checks)
     fixtures.write_json(manifest, {
-        "scope": "E01 foundation",
+        "scope": "E01 foundation and E02 PostgreSQL migrations/authorization",
         "mode": FIXTURE_MODE,
         "started_at": started,
         "finished_at": timestamp(),

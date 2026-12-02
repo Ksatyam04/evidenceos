@@ -1,6 +1,6 @@
 # EvidenceOS
 
-EvidenceOS is a local evidence workspace under development. The E01 foundation runs a synthetic fixture workflow and displays the actual API and PostgreSQL readiness state.
+EvidenceOS is a local evidence workspace under development. The foundation runs a synthetic fixture workflow and displays live API and PostgreSQL readiness. The PostgreSQL schema now enforces tenant membership and role boundaries for the database operations available to the runtime role.
 
 ## Run locally on Windows
 
@@ -18,7 +18,9 @@ npm.cmd run dev
 
 Open `http://127.0.0.1:5104` and use **Check connection** to refresh readiness. FastAPI listens at `http://127.0.0.1:8104`.
 
-## Verify the foundation
+## Migrate and verify
+
+Run `python -m scripts.project migrate` to apply the pending authorization migration to the existing development baseline. Run `python -m scripts.project test-migrations` to apply shared core, domain and authorization migrations from scratch in a disposable schema and check access through the configured runtime login. See the [database authorization runbook](docs/database-authorization.md).
 
 | Command | What it checks or runs |
 | --- | --- |
@@ -26,14 +28,14 @@ Open `http://127.0.0.1:5104` and use **Check connection** to refresh readiness. 
 | `python -m scripts.project seed` | Stages the checked-in synthetic job with a source digest in `.cache/foundation`. |
 | `python -m scripts.project worker` | Processes that fixture job once and writes the expected and observed results to `.cache/foundation/report.json`. Run `seed` first. |
 | `python -m scripts.project test` | Backend tests for the bounded upload parser, foundation fixtures, shared health API contract and CLI failures when `psql` is unavailable. |
-| `python -m scripts.project smoke` | Stages and checks fixtures in a temporary project directory, then exercises live HTTP liveness and readiness using the existing runtime database identity. |
+| `python -m scripts.project smoke` | Checks fixtures, live HTTP liveness and readiness, and fresh PostgreSQL migrations with two tenants and all three membership roles. |
 | `npm test` | React tests for connection status, failure and retry. |
 | `npm run build` | Strict TypeScript checks and a Vite build in `frontend/dist`. |
 | `python -m scripts.project verify` | Runs backend, smoke, frontend and built-browser checks and saves the isolated build, browser artifacts and manifest under `.cache/verification`. Requires the local database and an installed Microsoft Edge or compatible Chromium executable. |
 
-Commands that require a service or dependency exit nonzero when it is unavailable. `verify` records failures and uses isolated HTTP ports. The fixture worker operates on checked-in synthetic inputs. The database probe reads catalog metadata using the configured runtime role, and development data stays intact.
+Commands that require a service or dependency exit nonzero when it is unavailable. `verify` records failures and uses isolated HTTP ports. The fixture worker and migration tests use checked-in synthetic inputs. The readiness probe reads catalog metadata using the configured runtime role.
 
-Authenticated ingestion and retrieval, the PostgreSQL-backed job worker, and product generation and evaluation are later milestones. Human review and the one-time holdout are governed by the [evaluation contract](ML_EVALUATION.md).
+The HTTP API currently serves health and OpenAPI. Cookie sessions, authenticated routes, the durable worker, ingestion, retrieval, generation and evaluation are separate milestones. Human review and the one-time holdout are governed by the [evaluation contract](ML_EVALUATION.md).
 
 ## Check upload parsing offline
 

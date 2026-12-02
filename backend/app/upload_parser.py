@@ -13,7 +13,7 @@ import sys
 import unicodedata
 
 
-PARSER_REVISION = "upload-parser-v1"
+PARSER_REVISION = "upload-parser-v2"
 CHUNKER_REVISION = "section-characters-v1"
 MAX_BYTES = 10 * 1024 * 1024
 MAX_CHARACTERS = 2_000_000
@@ -299,6 +299,12 @@ class InertHTML(HTMLParser):
         if tag in BLOCKS and not self.heading:
             self.extraction.line_break()
 
+    def handle_comment(self, data):
+        # A parser may deliver a completed comment during feed or when closing.
+        # Enforce the same limit even once the pending-markup buffer is empty.
+        if len(data) > MAX_HTML_BUFFER:
+            raise UploadRejected("html_complexity")
+
     def handle_data(self, data):
         if self.suppressed == ["head"] and data.strip():
             self.suppressed.pop()
@@ -314,7 +320,10 @@ def extract_html(text, extraction):
     try:
         for start in range(0, len(text), HTML_FEED_CHARACTERS):
             parser.feed(text[start:start + HTML_FEED_CHARACTERS])
-            if len(parser.rawdata) > MAX_HTML_BUFFER:
+            # Newer CPython defers some feed chunks in a separate queue while
+            # waiting for a complete token. Older versions only have rawdata.
+            pending = len(parser.rawdata) + getattr(parser, "_pending_len", 0)
+            if pending > MAX_HTML_BUFFER:
                 raise UploadRejected("html_complexity")
         parser.close()
     except (AssertionError, ValueError):

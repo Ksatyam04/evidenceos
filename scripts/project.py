@@ -78,7 +78,7 @@ class ProbeError(Exception):
     """A diagnostic safe to include in supervisor output."""
 
 
-def run_probe(argv, *, env=None, timeout=15):
+def run_probe(argv, *, env=None, timeout=15, input_text=None):
     try:
         return subprocess.run(
             argv,
@@ -88,6 +88,7 @@ def run_probe(argv, *, env=None, timeout=15):
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
+            input=input_text,
             check=False,
         )
     except subprocess.TimeoutExpired:
@@ -337,6 +338,8 @@ def main():
         "smoke": "Run isolated fixture processing and live API/DB checks",
         "test": "Run the backend fixture and HTTP contract tests",
         "verify": "Run backend, smoke, frontend and browser checks with a manifest",
+        "migrate": "Apply versioned authorization changes to the existing development baseline",
+        "test-migrations": "Verify fresh PostgreSQL migrations and runtime authorization in a disposable schema",
         "model-trial": "Measure the pinned Qwen CPU candidate with synthetic prompts",
     }
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -351,6 +354,11 @@ def main():
         from scripts.model_trial import run
 
         return run(no_mmap=args.no_mmap)
+
+    if args.command in {"migrate", "test-migrations"}:
+        from scripts.database import run
+
+        return run(args.command)
 
     from scripts.foundation import run
 

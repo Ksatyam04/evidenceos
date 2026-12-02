@@ -6,7 +6,7 @@ import unittest
 
 from backend.app.upload_parser import (
     CHUNK_CHARACTERS, CHUNKER_REVISION, MAX_BYTES, MAX_CHARACTERS, MAX_CHUNKS,
-    MAX_HTML_BUFFER, MAX_SUPPRESSED_DEPTH, PARSER_REVISION, ParseLimits,
+    MAX_HTML_BUFFER, MAX_SUPPRESSED_DEPTH, PARSER_REVISION, Extraction, InertHTML, ParseLimits,
     UploadRejected, parse_upload, run_worker,
 )
 
@@ -164,6 +164,12 @@ class UploadParserTests(unittest.TestCase):
     def test_bounds_html_token_buffer_and_suppressed_nesting(self):
         self.assert_rejected("html_complexity", "guide.html", b"<!--" + b"x" * (MAX_HTML_BUFFER + 8192))
         self.assert_rejected("html_complexity", "guide.html", b"<template>" * (MAX_SUPPRESSED_DEPTH + 1))
+
+    def test_bounds_comments_delivered_as_single_tokens(self):
+        parser = InertHTML(Extraction(ParseLimits()))
+        parser.handle_comment("x" * MAX_HTML_BUFFER)
+        with self.assertRaisesRegex(UploadRejected, "^html_complexity$"):
+            parser.handle_comment("x" * (MAX_HTML_BUFFER + 1))
 
     def test_worker_timeout_rejects_and_next_parse_succeeds(self):
         payload = b"<h1>Heading</h1><p>Text</p>" * MAX_CHUNKS
