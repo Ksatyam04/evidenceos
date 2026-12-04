@@ -49,6 +49,20 @@ async function checkBrowser() {
       timeout: 15_000,
     });
     const page = await browser.newPage({ viewport: sizes[0], reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      const EventStream = window.EventSource;
+      window.ingestionEvents = [];
+      window.ingestionStreamReady = false;
+      window.EventSource = class extends EventStream {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener('resync_required', () => { window.ingestionStreamReady = true; });
+          this.addEventListener('job.progress', (event) => {
+            window.ingestionEvents.push(JSON.parse(event.data));
+          });
+        }
+      };
+    });
     page.setDefaultTimeout(15_000);
     let pageErrors = 0;
     page.on('pageerror', () => { pageErrors += 1; });
@@ -169,6 +183,91 @@ async function checkBrowser() {
     await tenant.selectOption({ label: 'Synthetic tenant a' });
     await page.getByRole('heading', { name: 'Synthetic suite metadata' }).waitFor();
 
+    phase = 'browser empty collection';
+    await page.getByRole('link', { name: 'Collections', exact: true }).click();
+    await page.getByRole('link', { name: 'Reference notes' }).click();
+    await page.getByText('No documents in this collection.').waitFor();
+    phase = 'browser opens existing collection';
+    await page.getByRole('link', { name: 'All collections', exact: true }).click();
+    await page.getByRole('link', { name: 'Synthetic collection a' }).click();
+    await page.getByRole('button', { name: 'Synthetic document a' }).waitFor();
+    phase = 'browser upload form';
+    await page.getByRole('button', { name: 'New document' }).click();
+    const initial = page.getByRole('group', { name: 'Upload a document' });
+    await initial.getByLabel('Document title').fill('Browser workflow guide');
+    const fillVersion = async (form, label, name, buffer) => {
+      await form.getByLabel('Version label').fill(label);
+      await form.getByLabel('Source file').setInputFiles({ name, mimeType: 'text/plain', buffer });
+      await form.getByLabel('Source notice').fill('Original synthetic browser fixture.');
+      await form.getByRole('checkbox').check();
+    };
+    await fillVersion(initial, 'v1', 'guide.html', Buffer.from(
+      '<h1 id="workflow">Original workflow</h1><p>Original step.</p><script>discard_synthetic</script>',
+    ));
+    phase = 'browser initial version acceptance';
+    const acceptedUpload = page.waitForResponse((response) => response.request().method() === 'POST'
+      && /\/collections\/[^/]+\/documents$/.test(response.url()));
+    await initial.getByRole('button', { name: 'Upload document' }).click();
+    const uploadResponse = await acceptedUpload;
+    assert.equal(uploadResponse.status(), 202);
+    const versionRow = (label) => page.getByRole('list', { name: 'Document versions' })
+      .getByRole('listitem').filter({ hasText: label });
+    phase = 'browser initial version becomes ready';
+    await versionRow('v1').getByText('Ready to read').waitFor();
+    phase = 'browser original source preview';
+    await versionRow('v1').getByRole('button', { name: 'Read source' }).click();
+    await page.getByRole('heading', { name: 'Original workflow' }).waitFor();
+    assert.equal(await page.getByText('discard_synthetic').count(), 0);
+
+    phase = 'browser second upload receives live progress';
+    await page.waitForFunction(() => window.ingestionStreamReady);
+    const versionForm = page.getByRole('group', { name: 'Add a version' });
+    await fillVersion(versionForm, 'v2', 'guide.md', Buffer.from('# Updated workflow\nSecond step.\n'));
+    const acceptedVersion = page.waitForResponse((response) => response.request().method() === 'POST'
+      && /\/documents\/[^/]+\/versions$/.test(response.url()));
+    await versionForm.getByRole('button', { name: 'Upload version' }).click();
+    const versionResponse = await acceptedVersion;
+    assert.equal(versionResponse.status(), 202);
+    const { job_id: jobId } = await versionResponse.json();
+    await versionRow('v2').getByText('Ready to read').waitFor();
+    assert.equal(await versionRow('v2').evaluate((row) => row === document.activeElement), true);
+    await page.waitForFunction((id) => window.ingestionEvents.some((event) =>
+      event.job_id === id && event.phase === 'ready'), jobId);
+    await page.reload();
+    await page.getByRole('heading', { name: 'Browser workflow guide' }).waitFor();
+    await versionRow('v2').getByRole('button', { name: 'Read source' }).click();
+    await page.getByText('Second step.', { exact: true }).waitFor();
+    await versionRow('v1').getByRole('button', { name: 'Read source' }).click();
+    await page.getByText('Original step.', { exact: true }).waitFor();
+
+    phase = 'browser parser rejection while event streaming is unavailable';
+    const sse = '**/api/v1/tenants/*/events';
+    await page.route(sse, (route) => route.abort());
+    await page.reload();
+    await fillVersion(versionForm, 'v3 rejected', 'invalid.txt', Buffer.from([255, 254]));
+    await versionForm.getByRole('button', { name: 'Upload version' }).click();
+    await versionRow('v3 rejected').getByText('Save the file as UTF-8 and upload a new version.').waitFor();
+    await page.unroute(sse);
+    await versionRow('v2').getByRole('button', { name: 'Read source' }).click();
+    await page.getByText('Second step.', { exact: true }).waitFor();
+
+    phase = 'responsive source reader and accessibility';
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.screenshot({ path: resolve(artifactDir, `documents-${size.width}x${size.height}.png`), fullPage: true });
+    }
+    await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+    const documentViolations = await page.evaluate(async () => (await window.axe.run()).violations.map(({ id }) => id));
+    assert.deepEqual(documentViolations, [], `axe rule IDs: ${documentViolations.join(', ')}`);
+    await tenant.selectOption({ label: 'Synthetic tenant b' });
+    await page.getByRole('link', { name: 'Synthetic collection b' }).click();
+    await page.getByRole('button', { name: 'Synthetic document b' }).click();
+    await page.getByRole('button', { name: 'Read source' }).click();
+    await page.getByText('Example text', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'New document' }).count(), 0);
+    assert.equal(await page.getByText('Browser workflow guide').count(), 0);
+
     phase = 'unauthorized deep link and sign-out revocation';
     await page.goto(origin + '/workspaces/00000000-0000-0000-0000-000000000000/collections');
     await page.getByRole('heading', { name: 'Workspace unavailable' }).waitFor();
@@ -186,11 +285,14 @@ async function checkBrowser() {
     phase = 'browser report';
     await writeFile(resolve(artifactDir, 'browser.json'), JSON.stringify({
       mode: 'built_application_with_synthetic_postgresql_data', browser_version: browser.version(),
-      viewports: sizes, accessibility_violations: violations,
+      viewports: sizes, accessibility_violations: [...violations, ...documentViolations],
       checks: ['live readiness and retry', 'credential failure and real sign-in', 'literal source metadata',
         'responsive workspace', 'keyboard routing and focus', 'protected content gated during session reload',
         'tenant-scoped pending and empty states', 'browser offline list failure and live retry', 'role-aware settings', 'registry and reviews',
-        'unauthorized deep link and session revocation'],
+        'upload HTML and Markdown versions through the live worker and PostgreSQL',
+        'focus the uploaded version, receive its live SSE and reload both immutable sources',
+        'display parser rejection with SSE unavailable',
+        'responsive source reader and viewer tenant isolation', 'unauthorized deep link and session revocation'],
     }, null, 2) + '\n');
   } catch (error) {
     const safeRuleIds = error instanceof assert.AssertionError &&

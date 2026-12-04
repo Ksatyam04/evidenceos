@@ -5,6 +5,7 @@ import {
   useLocation, useNavigate, useParams,
 } from 'react-router';
 import { Connection, useConnection } from './Connection';
+import { CollectionDocuments } from './Documents';
 import { ApiError, readPage, readSession, signIn, signOut, type Identity, type Membership, type ResourceKind } from './api';
 
 const sections = [
@@ -138,7 +139,9 @@ function ResourceList({ tenant, kind, description, empty, onUnauthorized }: {
           <ul className="record-list" aria-label="Workspace records">
             {page.data.items.map((item) => (
               <li key={item.id}>
-                <h2>{item.name}</h2>
+                <h2>{kind === 'collection'
+                  ? <NavLink to={`${tenantPath(tenant)}/${item.id}`}>{item.name}</NavLink>
+                  : item.name}</h2>
                 {item.description && <p>{item.description}</p>}
                 {item.status && <p>{item.status}</p>}
               </li>
@@ -187,12 +190,12 @@ function WorkspaceSection({ membership, section, onUnauthorized }: {
 }
 
 function Workspace({ identity, onUnauthorized }: { identity: Identity; onUnauthorized: () => void }) {
-  const { tenant, section } = useParams();
+  const { tenant, section, collection } = useParams();
   const navigate = useNavigate();
   const active = identity.memberships.find((member) => member.tenant_id === tenant);
   const activeSection = sections.find(([path]) => path === section)?.[0];
 
-  if (!active || !activeSection) {
+  if (!active || !activeSection || (collection && activeSection !== 'collections')) {
     return (
       <>
         <Heading>Workspace unavailable</Heading>
@@ -221,7 +224,14 @@ function Workspace({ identity, onUnauthorized }: { identity: Identity; onUnautho
       </aside>
       <div className="workspace-content">
         <TenantScope key={`${identity.user.id}:${active.tenant_id}:${active.role}`}>
-          <WorkspaceSection membership={active} section={activeSection} onUnauthorized={onUnauthorized} />
+          {activeSection === 'collections' && collection
+            ? <>
+              <Heading>Collection</Heading>
+              <NavLink to={tenantPath(active.tenant_id)}>All collections</NavLink>
+              <CollectionDocuments key={collection} tenant={active.tenant_id} collection={collection}
+                canWrite={active.role !== 'viewer'} onUnauthorized={onUnauthorized} />
+            </>
+            : <WorkspaceSection membership={active} section={activeSection} onUnauthorized={onUnauthorized} />}
         </TenantScope>
       </div>
     </div>
@@ -320,6 +330,8 @@ function SessionShell({ cache }: { cache: QueryClient }) {
               : <Routes>
                 <Route path="/" element={<Navigate to={tenantPath(identity.memberships[0].tenant_id)} replace />} />
                 <Route path="/workspaces/:tenant/:section" element={<Workspace identity={identity} onUnauthorized={refreshSession} />} />
+                <Route path="/workspaces/:tenant/:section/:collection"
+                  element={<Workspace identity={identity} onUnauthorized={refreshSession} />} />
                 <Route path="*" element={<><Heading>Page unavailable</Heading>
                   <p className="intro"><NavLink to="/">Return to your workspace</NavLink></p></>} />
               </Routes>

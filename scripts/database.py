@@ -3,6 +3,7 @@
 from hashlib import sha256
 import os
 import re
+from secrets import token_urlsafe
 import shutil
 import sys
 from uuid import uuid4
@@ -13,7 +14,8 @@ from scripts.project import (
 
 
 VERSION = "0003_tenant_authorization"
-VERSIONS = (VERSION, "0004_workspace_sessions")
+VERSIONS = (VERSION, "0004_workspace_sessions", "0005_document_ingestion")
+WORKER_KEY_FILE = ROOT / ".cache" / "ingestion-worker.key"
 FIXTURES = "backend/tests/fixtures/database"
 BASELINE = ("shared/core.sql", "schema.sql")
 
@@ -85,7 +87,7 @@ class Database:
         result = run_probe(argv, env=env, input_text="\n".join([*bindings, sql]), timeout=30)
         if result.returncode:
             # Keep raw database errors and any data bound to SQL out of logs.
-            assertion = re.search(r"\bE02 assertion: ([a-z0-9_]+)\b", result.stderr)
+            assertion = re.search(r"\bE0[25] assertion: ([a-z0-9_]+)\b", result.stderr)
             detail = f", assertion {assertion[1]}" if assertion else ""
             location = re.search(r"psql:[^\r\n]*?:(\d+): ERROR:\s+([0-9A-Z]{5}):", result.stderr)
             if location:
@@ -104,6 +106,36 @@ class Database:
         if len(states) != 1:
             raise ProbeError("migration returned an unexpected result")
         return states.pop()
+
+    def provision_ingestion_worker(self, schema, key):
+        fingerprint = sha256(key.encode("ascii")).hexdigest()
+        lines = self.execute("provision ingestion worker", self.owner, schema, """
+            BEGIN;
+            SET LOCAL search_path TO :"target_schema", pg_temp;
+            INSERT INTO evidence_ingestion_worker_key (key_sha256) VALUES (:'fingerprint')
+            ON CONFLICT DO NOTHING;
+            SELECT EXISTS (SELECT FROM evidence_ingestion_worker_key WHERE key_sha256 = :'fingerprint');
+            COMMIT;
+        """, fingerprint=fingerprint)
+        if lines != ["t"]:
+            raise ProbeError("ingestion worker key differs from the configured database")
+
+
+def local_worker_key(*, create=False):
+    if create:
+        WORKER_KEY_FILE.parent.mkdir(exist_ok=True)
+        try:
+            with WORKER_KEY_FILE.open("x", encoding="ascii") as file:
+                file.write(token_urlsafe(32))
+        except FileExistsError:
+            pass
+    try:
+        key = WORKER_KEY_FILE.read_text(encoding="ascii")
+    except (OSError, UnicodeError):
+        raise ProbeError("local ingestion worker key unavailable; run migrate before starting the worker") from None
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", key):
+        raise ProbeError("local ingestion worker key is invalid")
+    return key
 
 
 def test_migrations(db):
@@ -168,6 +200,7 @@ def run(command):
             for version in VERSIONS:
                 state = db.migrate("public", version)
                 print(f"PostgreSQL {db.version}: development {version} {state}.")
+            db.provision_ingestion_worker("public", local_worker_key(create=True))
         return 0
     except (OSError, ProbeError) as exc:
         detail = str(exc) if isinstance(exc, ProbeError) else "migration artifact unavailable"

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+from secrets import token_urlsafe
 import shutil
 import socket
 import subprocess
@@ -30,9 +31,18 @@ def seed(directory=DEFAULT_FIXTURES):
     print(f"Staged synthetic fixture job ({digest}).")
 
 
-def worker(directory=DEFAULT_FIXTURES):
+def fixture_worker(directory=DEFAULT_FIXTURES):
     count = fixtures.process(SOURCE, directory)
     print(f"Verified {count} synthetic fixture cases.")
+
+
+def worker():
+    from backend.app.ingestion_worker import IngestionWorker
+    from scripts.database import local_worker_key
+
+    runtime_database()
+    print("Processing EvidenceOS ingestion jobs. Press Ctrl+C to stop.", flush=True)
+    IngestionWorker("public", local_worker_key()).run()
 
 
 def listener(port):
@@ -86,6 +96,25 @@ def live_api(**workspace_options):
                 raise ProbeError("verification API did not stop")
 
 
+@contextmanager
+def live_ingestion_worker(db, schema):
+    key = token_urlsafe(32)
+    db.provision_ingestion_worker(schema, key)
+    command = ("import os, sys; from backend.app.ingestion_worker import IngestionWorker; "
+               "IngestionWorker(sys.argv[1], os.environ.pop('EVIDENCEOS_TEST_WORKER_KEY')).run()")
+    with subprocess.Popen([sys.executable, "-c", command, schema], cwd=ROOT,
+                          env=dict(os.environ, EVIDENCEOS_TEST_WORKER_KEY=key),
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as child:
+        try:
+            yield
+            if child.poll() is not None:
+                raise ProbeError("verification ingestion worker exited")
+        finally:
+            if child.poll() is None:
+                child.terminate()
+            child.wait(timeout=10)
+
+
 def check_health(port, endpoint):
     # Never use workstation HTTP proxy settings for the loopback check.
     opener = build_opener(ProxyHandler({}))
@@ -106,13 +135,14 @@ def check_health(port, endpoint):
 
 def smoke():
     from scripts.database import Database, test_migrations
+    from scripts.ingestion_checks import test_ingestion
     from scripts.workspace_checks import check_workspace_http, workspace_fixture
 
     CACHE.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="smoke-", dir=CACHE) as path:
         directory = Path(path)
         seed(directory)
-        worker(directory)
+        fixture_worker(directory)
         report = json.loads((directory / "report.json").read_text(encoding="utf-8"))
         if report.get("passed") is not True or report.get("mode") != FIXTURE_MODE:
             raise ProbeError("worker did not produce a passing synthetic report")
@@ -130,6 +160,7 @@ def smoke():
         with live_api(store=store, origin=origin) as port:
             check_workspace_http(port, origin, db, store, password)
     print("E03 HTTP session, CSRF and workspace authorization passed. Disposable schema removed.")
+    test_ingestion()
 
 
 def test():
@@ -224,8 +255,8 @@ def verify():
             with listener(0) as sock:
                 frontend_port = sock.getsockname()[1]
             origin = f"http://{DB_HOST}:{frontend_port}"
-            with workspace_fixture() as (_, store, password):
-                with live_api(store=store, origin=origin) as port:
+            with workspace_fixture() as (db, store, password):
+                with live_api(store=store, origin=origin) as port, live_ingestion_worker(db, store.schema):
                     temp = str(directory / "browser-temp")
                     Path(temp).mkdir()
                     env = dict(npm_env, EVIDENCEOS_TEST_API_PORT=str(port),
@@ -241,7 +272,7 @@ def verify():
     manifest = directory / "manifest.json"
     passed = all(check["exit_code"] == 0 for check in checks)
     fixtures.write_json(manifest, {
-        "scope": "E01 foundation, E02 PostgreSQL authorization and E03 workspace navigation",
+        "scope": "Foundation, PostgreSQL authorization, workspace navigation and E05 document ingestion",
         "mode": FIXTURE_MODE,
         "started_at": started,
         "finished_at": timestamp(),
@@ -263,7 +294,7 @@ def record_unavailable(checks, name, display, reason):
 
 
 def run(command):
-    requires_app = {"serve", "smoke", "test", "verify", "provision-local"}
+    requires_app = {"serve", "smoke", "test", "verify", "provision-local", "worker"}
     interpreter = ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     if command in requires_app and sys.prefix == sys.base_prefix and interpreter.is_file():
         try:
@@ -274,7 +305,8 @@ def run(command):
         except KeyboardInterrupt:
             return 130
 
-    actions = {"seed": seed, "worker": worker, "serve": serve, "smoke": smoke, "test": test, "verify": verify}
+    actions = {"seed": seed, "worker": worker, "fixture-worker": fixture_worker,
+               "serve": serve, "smoke": smoke, "test": test, "verify": verify}
     try:
         if command == "provision-local":
             from scripts.workspace_accounts import provision_local

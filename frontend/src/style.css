@@ -113,6 +113,37 @@ pre {
 }
 code { font: 14px/1.5 Consolas, monospace; }
 
+.document-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; }
+.document-toolbar button, .document-list button, .versions button { margin-top: 0; }
+.document-layout { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); gap: 20px; }
+.document-list { align-self: start; }
+.document-list ul, .versions { margin: 0; padding: 0; list-style: none; }
+.document-list li + li { margin-top: 8px; }
+.document-list li button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.document-list button[aria-pressed="true"] { background: #e0ede7; }
+.document-detail h3 { margin: 0 0 12px; }
+.versions li { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 12px;
+  padding-block: 12px; border-block-start: 1px solid var(--border); }
+.versions span { display: block; color: var(--muted); }
+.versions li p, .upload-panel [role="alert"] { color: #922e20; }
+.upload-panel { max-width: 680px; }
+.upload-panel fieldset { display: grid; gap: 12px; min-width: 0; padding: 0; margin: 0; border: 0; }
+.upload-panel legend { padding: 0; margin-bottom: 12px; font-size: 1.125rem; font-weight: 700; }
+.upload-panel label:not(.rights-checkbox) { display: grid; gap: 4px; }
+.upload-panel textarea { width: 100%; border: 1px solid #788e88; border-radius: 5px; padding: 8px 10px;
+  color: inherit; font: inherit; resize: vertical; }
+.upload-panel button { justify-self: start; margin: 0; }
+.field-help { color: var(--muted); font-size: .9375rem; }
+.rights-checkbox { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.rights-checkbox input { min-height: 0; flex: 0 0 auto; width: 18px; height: 18px; accent-color: var(--primary); }
+.source-reader details { margin-block: 12px; }
+.source-reader h4 { margin: 16px 0 0; }
+.source-reader pre { font: inherit; }
+
+@media (max-width: 1000px) {
+  .document-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+
 @media (max-width: 740px) {
   main { padding-block: 24px; }
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 24px; }

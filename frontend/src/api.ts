@@ -30,8 +30,8 @@ function id(value: unknown): value is string {
   return typeof value === 'string' && uuid.test(value);
 }
 
-async function request(path: string, options: RequestInit = {}): Promise<unknown> {
-  const timeout = AbortSignal.timeout(10_000);
+async function request(path: string, options: RequestInit = {}, deadline = 10_000): Promise<unknown> {
+  const timeout = AbortSignal.timeout(deadline);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   let response: Response;
   try {
@@ -90,15 +90,17 @@ export async function readSession(signal: AbortSignal): Promise<Identity | null>
   }
 }
 
-async function authMutation(path: 'login' | 'logout', body?: { email: string; password: string }) {
-  // Obtain a token within the current cookie context, including after rotation.
-  const csrfPath = path === 'login' ? '/auth/csrf?context=login' : '/auth/csrf';
+async function csrfHeaders(csrfPath = '/auth/csrf') {
   const { csrf_token, expires_at } = object(await request(csrfPath));
   if (typeof csrf_token !== 'string' || csrf_token.length < 16 ||
       typeof expires_at !== 'string' || !(Date.parse(expires_at) > Date.now())) {
     throw new ApiError(0, 'unexpected_response');
   }
-  const headers = new Headers({ 'X-CSRF-Token': csrf_token });
+  return new Headers({ 'X-CSRF-Token': csrf_token });
+}
+
+async function authMutation(path: 'login' | 'logout', body?: { email: string; password: string }) {
+  const headers = await csrfHeaders(path === 'login' ? '/auth/csrf?context=login' : '/auth/csrf');
   if (body) headers.set('Content-Type', 'application/json');
   return request('/auth/' + path, {
     method: 'POST',
@@ -138,4 +140,80 @@ export async function readPage(
     return { id: record.id, name, status, description: typeof data.description === 'string' ? data.description : undefined };
   });
   return { items, nextCursor: page.next_cursor };
+}
+
+export type DocumentVersion = {
+  id: string; label: string; sequence_no: number; status: string; job_id: string | null;
+  phase: string | null;
+  validation: { error_code?: string; section_count?: number };
+};
+export type DocumentSummary = { id: string; title: string };
+type DocumentDetail = {
+  id: string; title: string; collection_id: string; source_kind: string; versions: DocumentVersion[];
+};
+export type Source = {
+  filename: string | null; notice: string; source_sha256: string; parser_revision: string;
+  sections: { id: string; heading: string; anchor: string; content: string }[];
+};
+type Receipt = { resource_id: string; document_id: string; job_id: string; status: 'queued' };
+
+function tenantPath(tenant: string) {
+  return `/tenants/${encodeURIComponent(tenant)}`;
+}
+
+function record<T>(value: unknown, tenant: string, kind: string, expectedId?: string): T & { id: string } {
+  const item = object(value);
+  if (item.tenant_id !== tenant || item.kind !== kind || !id(item.id) || (expectedId && expectedId !== item.id)) {
+    throw new ApiError(0, 'unexpected_response');
+  }
+  return { ...object(item.data), id: item.id } as T & { id: string };
+}
+
+export async function listDocuments(tenant: string, collection: string, cursor: string, signal: AbortSignal) {
+  const params = new URLSearchParams({ cursor });
+  const value = object(await request(`${tenantPath(tenant)}/collections/${collection}/documents?${params}`, { signal }));
+  if (!Array.isArray(value.items) || typeof value.collection_name !== 'string'
+    || (value.next_cursor !== null && typeof value.next_cursor !== 'string')) {
+    throw new ApiError(0, 'unexpected_response');
+  }
+  return {
+    items: value.items.map((item) => record<DocumentSummary>(item, tenant, 'document')),
+    nextCursor: value.next_cursor,
+    collectionName: value.collection_name,
+  };
+}
+
+export async function readDocument(tenant: string, document: string, signal: AbortSignal) {
+  return record<DocumentDetail>(await request(`${tenantPath(tenant)}/documents/${document}`, { signal }),
+    tenant, 'document', document);
+}
+
+export async function readSource(tenant: string, version: string, signal: AbortSignal) {
+  return record<Source>(await request(`${tenantPath(tenant)}/versions/${version}/source`, { signal }),
+    tenant, 'source_version', version);
+}
+
+export function eventUrl(tenant: string) {
+  return prefix + tenantPath(tenant) + '/events';
+}
+
+async function workspaceMutation(path: string, key: string, body?: FormData) {
+  const headers = await csrfHeaders();
+  headers.set('Idempotency-Key', key);
+  return request(path, { method: 'POST', headers, body }, 42_000);
+}
+
+export async function sendUpload(tenant: string, collection: string, document: string | undefined,
+  key: string, body: FormData): Promise<Receipt> {
+  const scope = tenantPath(tenant);
+  const path = document ? `${scope}/documents/${document}/versions` : `${scope}/collections/${collection}/documents`;
+  const value = object(await workspaceMutation(path, key, body));
+  if (!id(value.document_id) || !id(value.resource_id) || !id(value.job_id) || value.status !== 'queued') {
+    throw new ApiError(0, 'unexpected_response');
+  }
+  return { ...value } as Receipt;
+}
+
+export async function cancelIngestion(tenant: string, job: string, key: string) {
+  await workspaceMutation(`${tenantPath(tenant)}/jobs/${job}/cancel`, key);
 }

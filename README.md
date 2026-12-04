@@ -1,6 +1,6 @@
 # EvidenceOS
 
-EvidenceOS is a local document research workspace under development. Sign in to browse PostgreSQL-backed collections, investigation titles and evaluation suite metadata for your active workspace. The interface includes workspace switching, role-aware settings, and a live connection page.
+EvidenceOS is a local document research workspace under development. Owners and editors can upload documents to an existing collection, add immutable versions and follow ingestion progress. Active workspace members can read validated source sections and inspect provenance. The workspace also shows saved investigation titles and evaluation suite metadata.
 
 ## Run locally on Windows
 
@@ -13,36 +13,43 @@ python -m scripts.project migrate
 python -m scripts.project provision-local
 ~~~
 
-Run the API and frontend in separate terminals.
+Run the API, ingestion worker and frontend in separate terminals.
 
 ~~~powershell
 python -m scripts.project serve
 ~~~
 
 ~~~powershell
+python -m scripts.project worker
+~~~
+
+~~~powershell
 npm.cmd run dev
 ~~~
 
-Open `http://127.0.0.1:5104` and sign in. Use the header’s connection link to check API and database readiness. FastAPI listens at `http://127.0.0.1:8104`. Choose a workspace to switch tenant scope while staying in the current section. The current workspace and section are encoded in the route, so a reload checks the session before showing protected records. If the browser loses its connection, the header rechecks readiness and failed list requests offer a retry.
+Open `http://127.0.0.1:5104` and sign in. Open an existing collection, choose **New document**, and submit a UTF-8 HTML, Markdown or text file up to 10 MiB with a source notice and processing-rights declaration. Choose **Read source** after ingestion succeeds, or **Add a version** to upload a revision to the same document. A newly provisioned workspace needs a collection before it can accept uploads. The connection page checks API and database readiness. FastAPI listens at `http://127.0.0.1:8104`.
+
+The document pane shows durable ingestion phases and offers **Cancel ingestion** while a job is active. Reloading restores the current phase from PostgreSQL. SSE replays retained events and refreshes the document and collection when a cursor has expired. While SSE is unavailable, the selected document refreshes every five seconds. An expired worker lease can be reclaimed after a short retry delay. Sections published before a failed or cancelled upload remain readable by active workspace members.
 
 ## Migrate and verify
 
-The migration runner applies versioned authorization and session changes to the existing baseline. The migration and smoke checks build disposable schemas on the same service and use the configured non-owner runtime login. See the [database authorization runbook](docs/database-authorization.md).
+The migration runner applies versioned authorization, session and ingestion changes to the existing baseline. It provisions a local worker key in the ignored `.cache/ingestion-worker.key`. Keep the key private and retain it across restarts. The worker uses the existing runtime login and the key to claim and transition ingestion jobs. Smoke uses disposable schemas and independently generated worker keys on the same PostgreSQL service. See the [database authorization runbook](docs/database-authorization.md).
 
 | Command | What it checks or runs |
 | --- | --- |
 | `python -m scripts.project doctor` | Native tools, resources, ports and both configured database roles. Run before starting the local servers. |
 | `python -m scripts.project seed` | Stages the checked-in synthetic job with a source digest in `.cache/foundation`. |
-| `python -m scripts.project worker` | Processes that fixture job once and writes the expected and observed results to `.cache/foundation/report.json`. Run `seed` first. |
+| `python -m scripts.project worker` | Processes PostgreSQL document ingestion jobs continuously. Apply migrations before startup. |
+| `python -m scripts.project fixture-worker` | Processes the standalone synthetic job staged by `seed` and writes `.cache/foundation/report.json`. |
 | `python -m scripts.project test` | Backend tests for the upload parser, foundation fixtures, API contracts and CLI dependency failures. |
-| `python -m scripts.project smoke` | Checks fixture processing, PostgreSQL migrations and role restrictions, and live HTTP session, CSRF and workspace behavior. |
+| `python -m scripts.project smoke` | Checks native PostgreSQL migrations, role restrictions, live sessions and CSRF, and upload, lease recovery, cancellation and SSE replay. |
 | `npm test` | Isolated React component fixtures with mocked HTTP for connection, session and guarded route states. |
 | `npm run build` | Strict TypeScript checks and a Vite build in `frontend/dist`. |
-| `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in Edge against FastAPI and synthetic PostgreSQL rows. Covers keyboard navigation, session checks, tenant switching and recovery from browser offline mode. Saves a private build, screenshots and manifest under `.cache/verification`. |
+| `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in Edge with a real API, worker and synthetic PostgreSQL rows. Covers upload, live progress, version reload, source preview, validation and workspace isolation. Saves private screenshots and a manifest under `.cache/verification`. |
 
 Commands that require a service or dependency exit nonzero when it is unavailable. `verify` records failures and uses isolated HTTP ports. The fixture worker and migration tests use checked-in synthetic inputs. The readiness probe reads catalog metadata using the configured runtime role.
 
-This slice supports sign-in, sign-out and browsing authorized workspace metadata. Change Reviews identifies unavailable version comparisons. Settings shows current access. Upload and indexing, new investigation workflows, generated responses, draft confirmation and evaluation execution are later milestones. Human review and the one-time holdout remain governed by the [evaluation contract](ML_EVALUATION.md).
+Ready versions have validated sections and chunks available for the retrieval milestone. Search index creation and promotion, comparisons, generated responses, draft confirmation and evaluation execution are later work. Human review and the one-time holdout follow the [evaluation contract](ML_EVALUATION.md).
 
 ## Check upload parsing offline
 

@@ -333,7 +333,8 @@ def main():
     commands = {
         "doctor": "Check native runtimes, ports and the configured database roles",
         "seed": "Stage the checked-in synthetic fixture job",
-        "worker": "Process the staged synthetic fixture job once",
+        "worker": "Process durable document ingestion jobs",
+        "fixture-worker": "Process the staged synthetic fixture job once",
         "serve": "Serve the EvidenceOS API on 127.0.0.1:8104",
         "provision-local": "Create a local account and its own workspace (interactive)",
         "smoke": "Run isolated fixture processing and live API/DB checks",

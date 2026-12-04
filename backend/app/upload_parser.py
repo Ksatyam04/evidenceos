@@ -112,7 +112,7 @@ def upload_format(filename: str) -> str:
 
 
 def parse_upload(filename: str, payload: bytes, *, source_notice: str, rights_confirmed: bool,
-                 limits: ParseLimits = ParseLimits()) -> ParsedUpload:
+                 limits: ParseLimits = ParseLimits(), before_chunking=None) -> ParsedUpload:
     """Return immutable plain text and provenance, or reject without returning partial output."""
     kind = upload_format(filename)
     if (rights_confirmed is not True or not isinstance(source_notice, str)
@@ -133,6 +133,8 @@ def parse_upload(filename: str, payload: bytes, *, source_notice: str, rights_co
         raise UploadRejected(response["rejected"])
 
     sections = tuple(Section(*section) for section in response["sections"])
+    if before_chunking is not None:
+        before_chunking()
     return ParsedUpload(kind, sha256(payload).hexdigest(), source_notice, sections, tuple(iter_chunks(sections)))
 
 

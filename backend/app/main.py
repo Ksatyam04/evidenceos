@@ -1,4 +1,4 @@
-"""Loopback API for health, sessions and the read-only EvidenceOS workspace."""
+"""Loopback API for health, sessions and the EvidenceOS workspace."""
 
 from typing import Literal
 from uuid import UUID, uuid4
@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException
 
 from scripts.project import ProbeError, runtime_database
+from backend.app.ingestion_api import install_ingestion
 from backend.app.workspace import WorkspaceError, install_workspace
 
 
@@ -103,6 +104,7 @@ def create_app(**workspace_options):
     api.add_exception_handler(RequestValidationError, validation_error)
     api.include_router(health)
     install_workspace(api, **workspace_options)
+    install_ingestion(api)
     return api
 
 

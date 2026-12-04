@@ -57,7 +57,7 @@ npm.cmd ci --cache .cache/npm
 
 Use `python -m scripts.project` with Python 3.12. Commands that need application libraries use `.venv` automatically when launched with the system interpreter. You can also run `.\.venv\Scripts\python.exe -m scripts.project` directly. Use `npm.cmd` if PowerShell selects a restricted npm wrapper.
 
-After dependency installation, run `python -m scripts.project migrate` to bring the existing database baseline through 0004. Use `python -m scripts.project provision-local` if you need a new workspace account. Run the API with `python -m scripts.project serve` and Vite with `npm.cmd run dev`, then open `http://127.0.0.1:5104`. Use that exact address for the login and logout origin checks.
+After dependency installation, run `python -m scripts.project migrate` to bring the existing database baseline through 0005 and provision the private local ingestion worker key. Retain `.cache/ingestion-worker.key` when clearing local verification or build artifacts. Use `python -m scripts.project provision-local` if you need a new workspace account. Start the API with `python -m scripts.project serve`, the worker with `python -m scripts.project worker` and Vite with `npm.cmd run dev`. Open `http://127.0.0.1:5104` for the same-origin session and upload checks.
 
 Run `python -m scripts.project verify` with the existing PostgreSQL service reachable and the local configuration readable. It uses the installed Microsoft Edge by default. Set `EVIDENCEOS_BROWSER_EXECUTABLE` to an existing compatible Chromium executable if needed. Each run uses an isolated browser profile and build directory under the project cache.
 

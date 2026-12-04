@@ -42,10 +42,12 @@ paths:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]
     get:
       operationId: listDocuments
+      description: The page also includes the authorized collection name for the document workspace.
       parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
       responses: {'200': {$ref: '#/components/responses/Page'}, default: {$ref: '#/components/responses/Problem'}}
     post:
       operationId: uploadDocument
+      description: Creates the document, initial version and job atomically. The receipt includes document_id.
       x-roles: [owner, editor]
       parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
       requestBody: {required: true, content: {multipart/form-data: {schema: {$ref: '#/components/schemas/Upload'}}}}
@@ -72,6 +74,7 @@ paths:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Document'}]
     get:
       operationId: getDocumentAndVersions
+      description: Each version includes its durable job phase when available, so a reader can recover its progress after a stream resync.
       responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
     delete:
       operationId: deleteDocument
@@ -89,7 +92,7 @@ paths:
         content:
           multipart/form-data:
             schema: {allOf: [{$ref: '#/components/schemas/Upload'}, {required: [expected_parent_version_id]}]}
-      description: Require the current parent version; stale parent or duplicate label returns 409. Retry keeps the same version/job IDs.
+      description: Require the latest visible parent version. Stale parent or duplicate label returns 409. Retry keeps the same document, version and job IDs for 30 days.
       responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
   /api/v1/tenants/{tenant_id}/versions/{version_id}/source:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {name: version_id, in: path, required: true, schema: {type: string, format: uuid}}]
@@ -393,8 +396,8 @@ paths:
     parameters: [{$ref: '#/components/parameters/Tenant'}]
     get:
       operationId: streamTenantEvents
-      parameters: [{name: Last-Event-ID, in: header, required: false, schema: {type: string, pattern: '^[0-9]+$'}}]
-      description: Authenticated tenant SSE with event id/topic/JSON payload, heartbeat, reconnect and cursor-retention resync. Recheck revoked membership; do not stream globally then filter in React.
+      parameters: [{name: Last-Event-ID, in: header, required: false, schema: {type: string, maxLength: 19, pattern: '^[0-9]+$'}}]
+      description: Authenticated tenant SSE. The ingestion stream sends job.progress with document, version, job, phase, status and attempt metadata. An initial connection, empty snapshot reconnect or expired cursor emits resync_required. Replay retains the latest 500 visible events within seven days.
       responses:
         '200': {description: Tenant event stream, content: {text/event-stream: {schema: {type: string}}}}
         default: {$ref: '#/components/responses/Problem'}
@@ -475,6 +478,10 @@ components:
               resource_id:
                 type: string
                 format: uuid
+              document_id:
+                type: string
+                format: uuid
+                description: Parent document identity for upload receipts.
               job_id:
                 type: string
                 format: uuid
@@ -776,5 +783,7 @@ components:
         kind: {type: string}
         status: {type: string, enum: [queued, running, succeeded, failed, cancelled, dead_letter]}
         progress: {type: integer, minimum: 0, maximum: 100}
+        phase: {type: string, description: Current ingestion phase.}
+        attempt_count: {type: integer, minimum: 0}
         result: {type: [object, 'null']}
         error_code: {type: [string, 'null']}

@@ -66,6 +66,14 @@ class WorkspaceStore:
         except ValueError:
             raise ProbeError("unexpected workspace database response") from None
 
+    def query_with_bytes(self, sql, *payloads, **values):
+        # Only generated base64 enters psql meta-commands. Use protocol
+        # parameters for private content so the SQL statement carries no data.
+        encoded = "\n".join(f"\\set bytes{index} '{b64encode(data).decode('ascii')}'"
+                            for index, data in enumerate(payloads))
+        bindings = " ".join(f":bytes{index}" for index in range(len(payloads)))
+        return self.query(f"{encoded}\n{sql}\n\\bind {bindings}\n\\g", **values)
+
 
 class RateLimit:
     def __init__(self, limit):
