@@ -45,7 +45,7 @@ Keep DATABASE_URL and MIGRATION_DATABASE_URL in the ignored .env.local. The doct
 - Start the E08 llama.cpp trial on the existing CPU after E01. Recheck free RAM before loading the pinned Qwen3-1.7B Q8_0 candidate, bound context and concurrency, and record real peak RAM, latency and artifact revisions. Low available RAM makes fit and performance uncertain. The optional model adapter stays on loopback and the trial has no paid fallback.
 - Use synthetic fixtures initially. Retain the applicable PostgreSQL source notices and record pinned model/runtime revisions, licenses and hashes when acquired. Keep uploaded data, model weights, credentials and raw logs private. Gold labels require actual human review, development drives all selection, and the final holdout is unsealed once after configuration lock. See [source notices](../shared/SOURCES.md) and the [evaluation contract](../ML_EVALUATION.md).
 
-## Run E01
+## Run EvidenceOS
 
 Set up dependencies in the project directory if its virtual environment or npm modules are missing.
 
@@ -57,6 +57,8 @@ npm.cmd ci --cache .cache/npm
 
 Use `python -m scripts.project` with Python 3.12. Commands that need application libraries use `.venv` automatically when launched with the system interpreter. You can also run `.\.venv\Scripts\python.exe -m scripts.project` directly. Use `npm.cmd` if PowerShell selects a restricted npm wrapper.
 
+After dependency installation, run `python -m scripts.project migrate` to bring the existing database baseline through 0004. Use `python -m scripts.project provision-local` if you need a new workspace account. Run the API with `python -m scripts.project serve` and Vite with `npm.cmd run dev`, then open `http://127.0.0.1:5104`. Use that exact address for the login and logout origin checks.
+
 Run `python -m scripts.project verify` with the existing PostgreSQL service reachable and the local configuration readable. It uses the installed Microsoft Edge by default. Set `EVIDENCEOS_BROWSER_EXECUTABLE` to an existing compatible Chromium executable if needed. Each run uses an isolated browser profile and build directory under the project cache.
 
-`serve` validates the runtime database prerequisite before starting. A port conflict, unreadable `.env.local`, missing `psql` or failed database connection produces an explicit nonzero exit for the dependent command. Smoke and browser verification use ephemeral API and frontend ports. Smoke also requires the migration login to create a disposable schema for the E02 checks.
+`serve` validates the runtime database prerequisite before starting. A port conflict, unreadable `.env.local`, missing `psql` or failed database connection produces an explicit nonzero exit for the dependent command. Smoke and browser verification use ephemeral loopback ports and require schema creation through the migration login. Every fixture uses a disposable schema in the existing database.

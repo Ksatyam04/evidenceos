@@ -1,12 +1,19 @@
 # EvidenceOS
 
-EvidenceOS is a local evidence workspace under development. The foundation runs a synthetic fixture workflow and displays live API and PostgreSQL readiness. The PostgreSQL schema now enforces tenant membership and role boundaries for the database operations available to the runtime role.
+EvidenceOS is a local document research workspace under development. Sign in to browse PostgreSQL-backed collections, investigation titles and evaluation suite metadata for your active workspace. The interface includes workspace switching, role-aware settings, and a live connection page.
 
 ## Run locally on Windows
 
-Use Python 3.12, Node 24 and the existing native PostgreSQL 17 service at `127.0.0.1:5433`. Keep the existing `DATABASE_URL` and `MIGRATION_DATABASE_URL` in `.env.local`. The frontend reads readiness over the local API. See the [Windows setup notes](docs/windows-setup.md) for configuration and dependency setup.
+Use Python 3.12, Node 24 and the existing native PostgreSQL 17 service at `127.0.0.1:5433`. Keep the existing `DATABASE_URL` and `MIGRATION_DATABASE_URL` in `.env.local`. Install the pinned project dependencies and apply pending migrations. See the [Windows setup notes](docs/windows-setup.md).
 
-From the project directory, run the API and frontend in separate terminals.
+From the project directory, apply the migrations. If you need a new local account and workspace, run the interactive provisioning command. It asks for a new password with hidden input and creates the account and its workspace together.
+
+~~~powershell
+python -m scripts.project migrate
+python -m scripts.project provision-local
+~~~
+
+Run the API and frontend in separate terminals.
 
 ~~~powershell
 python -m scripts.project serve
@@ -16,26 +23,26 @@ python -m scripts.project serve
 npm.cmd run dev
 ~~~
 
-Open `http://127.0.0.1:5104` and use **Check connection** to refresh readiness. FastAPI listens at `http://127.0.0.1:8104`.
+Open `http://127.0.0.1:5104` and sign in. Use the header’s connection link to check API and database readiness. FastAPI listens at `http://127.0.0.1:8104`. Choose a workspace to switch tenant scope while staying in the current section. The current workspace and section are encoded in the route, so a reload checks the session before showing protected records. If the browser loses its connection, the header rechecks readiness and failed list requests offer a retry.
 
 ## Migrate and verify
 
-Run `python -m scripts.project migrate` to apply the pending authorization migration to the existing development baseline. Run `python -m scripts.project test-migrations` to apply shared core, domain and authorization migrations from scratch in a disposable schema and check access through the configured runtime login. See the [database authorization runbook](docs/database-authorization.md).
+The migration runner applies versioned authorization and session changes to the existing baseline. The migration and smoke checks build disposable schemas on the same service and use the configured non-owner runtime login. See the [database authorization runbook](docs/database-authorization.md).
 
 | Command | What it checks or runs |
 | --- | --- |
 | `python -m scripts.project doctor` | Native tools, resources, ports and both configured database roles. Run before starting the local servers. |
 | `python -m scripts.project seed` | Stages the checked-in synthetic job with a source digest in `.cache/foundation`. |
 | `python -m scripts.project worker` | Processes that fixture job once and writes the expected and observed results to `.cache/foundation/report.json`. Run `seed` first. |
-| `python -m scripts.project test` | Backend tests for the bounded upload parser, foundation fixtures, shared health API contract and CLI failures when `psql` is unavailable. |
-| `python -m scripts.project smoke` | Checks fixtures, live HTTP liveness and readiness, and fresh PostgreSQL migrations with two tenants and all three membership roles. |
-| `npm test` | React tests for connection status, failure and retry. |
+| `python -m scripts.project test` | Backend tests for the upload parser, foundation fixtures, API contracts and CLI dependency failures. |
+| `python -m scripts.project smoke` | Checks fixture processing, PostgreSQL migrations and role restrictions, and live HTTP session, CSRF and workspace behavior. |
+| `npm test` | Isolated React component fixtures with mocked HTTP for connection, session and guarded route states. |
 | `npm run build` | Strict TypeScript checks and a Vite build in `frontend/dist`. |
-| `python -m scripts.project verify` | Runs backend, smoke, frontend and built-browser checks and saves the isolated build, browser artifacts and manifest under `.cache/verification`. Requires the local database and an installed Microsoft Edge or compatible Chromium executable. |
+| `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in Edge against FastAPI and synthetic PostgreSQL rows. Covers keyboard navigation, session checks, tenant switching and recovery from browser offline mode. Saves a private build, screenshots and manifest under `.cache/verification`. |
 
 Commands that require a service or dependency exit nonzero when it is unavailable. `verify` records failures and uses isolated HTTP ports. The fixture worker and migration tests use checked-in synthetic inputs. The readiness probe reads catalog metadata using the configured runtime role.
 
-The HTTP API currently serves health and OpenAPI. Cookie sessions, authenticated routes, the durable worker, ingestion, retrieval, generation and evaluation are separate milestones. Human review and the one-time holdout are governed by the [evaluation contract](ML_EVALUATION.md).
+This slice supports sign-in, sign-out and browsing authorized workspace metadata. Change Reviews identifies unavailable version comparisons. Settings shows current access. Upload and indexing, new investigation workflows, generated responses, draft confirmation and evaluation execution are later milestones. Human review and the one-time holdout remain governed by the [evaluation contract](ML_EVALUATION.md).
 
 ## Check upload parsing offline
 

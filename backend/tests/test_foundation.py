@@ -112,20 +112,24 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assert_problem(await self.client.get("/health/ready"), 503, "database_unavailable")
         self.assertEqual(db.call_count, 2)
 
-    async def test_public_api_exposes_only_health_and_openapi(self):
-        self.assert_problem(await self.client.get("/api/v1/tenants/fixture-a/collections"), 404, "not_found")
+    async def test_health_contract_and_unauthenticated_workspace(self):
+        self.assert_problem(await self.client.get("/api/v1/me"), 401, "session_required")
+        self.assert_problem(await self.client.get("/api/v1/tenants/00000000-0000-0000-0000-000000000000/collections"),
+                            401, "session_required")
         self.assert_problem(await self.client.get("/docs"), 404, "not_found")
         request = await self.client.post("/health/ready")
         self.assert_problem(request, 405, "method_not_allowed")
         self.assertEqual(request.headers["allow"], "GET")
         openapi = (await self.client.get("/openapi.json")).json()
         paths = openapi["paths"]
-        self.assertEqual(set(paths), {"/health/live", "/health/ready"})
+        endpoints = {"/health/live", "/health/ready"}
+        self.assertEqual({name for name in paths if name.startswith("/health/")}, endpoints)
         content = paths["/health/ready"]["get"]["responses"]["503"]["content"]
         self.assertEqual(set(content), {"application/problem+json"})
         contract = json.loads((ROOT / "shared" / "COMMON_API.yaml").read_text(encoding="utf-8"))
         health = openapi["components"]["schemas"]["Health"]
-        for endpoint, route in paths.items():
+        for endpoint in sorted(endpoints):
+            route = paths[endpoint]
             expected = contract["paths"][endpoint]["get"]
             self.assertEqual(route["get"]["operationId"], expected["operationId"])
             schema = expected["responses"]["200"]["content"]["application/json"]["schema"]

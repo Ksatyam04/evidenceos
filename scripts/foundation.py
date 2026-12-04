@@ -47,27 +47,27 @@ def listener(port):
     return sock
 
 
-def api_server():
+def api_server(**workspace_options):
     from uvicorn import Config, Server
 
-    from backend.app.main import app
+    from backend.app.main import create_app
 
-    return Server(Config(app, log_level="warning", access_log=False))
+    return Server(Config(create_app(**workspace_options), log_level="warning", access_log=False))
 
 
 def serve():
     server = api_server()
     runtime_database()
     with listener(API_PORT) as sock:
-        print(f"Serving the fixture foundation API at http://{DB_HOST}:{API_PORT}.", flush=True)
+        print(f"Serving the EvidenceOS API at http://{DB_HOST}:{API_PORT}.", flush=True)
         server.run(sockets=[sock])
         if not server.started:
             raise ProbeError("API did not start")
 
 
 @contextmanager
-def live_api():
-    server = api_server()
+def live_api(**workspace_options):
+    server = api_server(**workspace_options)
     with listener(0) as sock:
         port = sock.getsockname()[1]
         thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
@@ -106,6 +106,7 @@ def check_health(port, endpoint):
 
 def smoke():
     from scripts.database import Database, test_migrations
+    from scripts.workspace_checks import check_workspace_http, workspace_fixture
 
     CACHE.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="smoke-", dir=CACHE) as path:
@@ -124,6 +125,11 @@ def smoke():
         f"on PostgreSQL server version {status['server_version_num']}."
     )
     test_migrations(Database())
+    origin = "http://127.0.0.1:5104"
+    with workspace_fixture() as (db, store, password):
+        with live_api(store=store, origin=origin) as port:
+            check_workspace_http(port, origin, db, store, password)
+    print("E03 HTTP session, CSRF and workspace authorization passed. Disposable schema removed.")
 
 
 def test():
@@ -213,13 +219,20 @@ def verify():
         record_unavailable(checks, "browser", browser_command, "frontend build did not pass")
     else:
         try:
-            with live_api() as port:
-                temp = str(directory / "browser-temp")
-                Path(temp).mkdir()
-                env = dict(npm_env, EVIDENCEOS_TEST_API_PORT=str(port),
-                           EVIDENCEOS_BROWSER_ARTIFACT_DIR=str(directory),
-                           TMP=temp, TEMP=temp, TMPDIR=temp)
-                run_check(checks, "browser", browser_command, [npm, "run", "test:browser"], env=env)
+            from scripts.workspace_checks import workspace_fixture
+            # Pick a separate loopback port. Preview will fail if it becomes occupied.
+            with listener(0) as sock:
+                frontend_port = sock.getsockname()[1]
+            origin = f"http://{DB_HOST}:{frontend_port}"
+            with workspace_fixture() as (_, store, password):
+                with live_api(store=store, origin=origin) as port:
+                    temp = str(directory / "browser-temp")
+                    Path(temp).mkdir()
+                    env = dict(npm_env, EVIDENCEOS_TEST_API_PORT=str(port),
+                               EVIDENCEOS_TEST_ORIGIN=origin, EVIDENCEOS_TEST_PASSWORD=password,
+                               EVIDENCEOS_BROWSER_ARTIFACT_DIR=str(directory),
+                               TMP=temp, TEMP=temp, TMPDIR=temp)
+                    run_check(checks, "browser", browser_command, [npm, "run", "test:browser"], env=env)
         except ImportError:
             record_unavailable(checks, "browser", browser_command, "API Python dependencies unavailable")
         except ProbeError as exc:
@@ -228,7 +241,7 @@ def verify():
     manifest = directory / "manifest.json"
     passed = all(check["exit_code"] == 0 for check in checks)
     fixtures.write_json(manifest, {
-        "scope": "E01 foundation and E02 PostgreSQL migrations/authorization",
+        "scope": "E01 foundation, E02 PostgreSQL authorization and E03 workspace navigation",
         "mode": FIXTURE_MODE,
         "started_at": started,
         "finished_at": timestamp(),
@@ -250,7 +263,7 @@ def record_unavailable(checks, name, display, reason):
 
 
 def run(command):
-    requires_app = {"serve", "smoke", "test", "verify"}
+    requires_app = {"serve", "smoke", "test", "verify", "provision-local"}
     interpreter = ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     if command in requires_app and sys.prefix == sys.base_prefix and interpreter.is_file():
         try:
@@ -263,6 +276,9 @@ def run(command):
 
     actions = {"seed": seed, "worker": worker, "serve": serve, "smoke": smoke, "test": test, "verify": verify}
     try:
+        if command == "provision-local":
+            from scripts.workspace_accounts import provision_local
+            return provision_local() or 0
         return actions[command]() or 0
     except (ProbeError, fixtures.FixtureError) as exc:
         print(f"{command} failed ({exc}).", file=sys.stderr)

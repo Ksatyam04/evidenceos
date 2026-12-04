@@ -6,15 +6,15 @@ Use the configured native `psql` and the existing PostgreSQL 17 service at `127.
 
 | Command | Scope |
 | --- | --- |
-| `python -m scripts.project migrate` | Applies [0003](../migrations/0003_tenant_authorization.sql) to the verified shared and domain baseline in `evidenceos_dev.public`. The migration and its SHA-256 ledger entry commit together. A repeat checks the recorded checksum and reports `already-applied`. |
+| `python -m scripts.project migrate` | Applies [0003](../migrations/0003_tenant_authorization.sql) and [0004](../migrations/0004_workspace_sessions.sql) to the verified shared and domain baseline in `evidenceos_dev.public`. Each migration and its SHA-256 ledger entry commit together. A repeat checks the recorded checksum and reports `already-applied`. |
 | `python -m scripts.project test-migrations` | Creates a randomly named schema, applies [shared core](../shared/core.sql) then [domain DDL](../schema.sql), seeds synthetic records and applies 0003. It opens a fresh connection with the actual runtime login for the assertions. It removes the test schema on exit. |
-| `python -m scripts.project smoke` | Runs the E01 fixture and HTTP checks, followed by the same E02 integration check. `verify` runs smoke alongside the backend, frontend and browser checks. |
+| `python -m scripts.project smoke` | Runs the E01 fixture and HTTP checks, E02 authorization integration, and a separately isolated E03 HTTP authentication and workspace suite through 0004. |
 
 The configured migration login has database-level `CREATE` for schemas. The scratch schema has its own tables, sequences, functions and fixture rows. Each test connection uses an explicit search path containing the scratch schema and PostgreSQL's system schemas. The test creates no roles, uses no development tables and needs no database creation privilege. The migration runner passes credentials through the child process environment and reports curated errors.
 
 ## Database transaction interface
 
-Future authenticated API operations should hash the opaque session cookie and use bound parameters to call `evidence_bind_tenant(session_hash, target_tenant)` at the start of a short read-committed transaction on the runtime connection. Continue only with the returned actor and role, and check the operation's required role and exact collection, document, version or index scope. On denial, return a generic authorization error and roll back. Keep the session hash out of response payloads and logs.
+The list API hashes the opaque session cookie and binds it through `evidence_bind_tenant(session_hash, target_tenant)` at the start of a read-only transaction on the runtime connection. It returns a generic not-found response for inaccessible tenants. Future versioned operations also need to check the operation's role and exact collection, document, version or index scope. Session hashes stay out of responses and application logs.
 
 The binding function sets transaction-local context, and a restricted definer function resolves it against the session, user and membership tables in a fixed search path. A missing, expired or revoked session, disabled user or inactive membership denies access. The restrictive policy rechecks membership at statement time and combines with forced tenant RLS on the 30 shared and domain tables. Core and domain composite foreign keys prevent cross-tenant references independently of visibility. Transaction-local context clears on commit or rollback.
 
@@ -25,6 +25,8 @@ The binding function sets transaction-local context, and a restricted definer fu
 | Owner | Editor access, plus updating collection name, description, source policy and soft-deletion state. |
 
 Raw identity tables, model activation, note proposals, evaluation item contents and exposure history are withheld from the runtime login. Future features need their own scoped operations. The database gate provides the membership and tenant boundary. API handlers must still enforce CSRF, operation-specific authorization, source lifecycle and version scope before serving source bytes, cache payloads or saved evidence. Durable upload, retrieval, tool execution, confirmation and evaluation workflows have separate gates.
+
+Migration 0004 adds narrowly granted identity functions for issuing and consuming a pre-auth challenge, reading a current session, and revoking it. The runtime role cannot read password verifiers or issue a session without the credential proof and a current challenge. Workspace grants add investigation titles and suite metadata behind the existing tenant and membership policies; evaluation items and review records stay outside those grants.
 
 ## Verification coverage
 

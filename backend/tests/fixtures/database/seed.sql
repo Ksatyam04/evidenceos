@@ -6,7 +6,7 @@ SELECT md5('tenant-' || side)::uuid, 'Synthetic tenant ' || side
 FROM unnest(ARRAY['a','b']) AS side;
 
 INSERT INTO users (id, email, password_hash, disabled_at)
-SELECT md5('user-' || actor)::uuid, actor || '@example.invalid', 'unused synthetic login',
+SELECT md5('user-' || actor)::uuid, actor || '@example.com', 'unused synthetic login',
        CASE WHEN actor = 'disabled' THEN now() END
 FROM unnest(ARRAY['owner','editor','viewer','other','inactive','disabled']) AS actor;
 

@@ -6,6 +6,7 @@ const loopback = '127.0.0.1';
 const frontend = fileURLToPath(new URL('./frontend/', import.meta.url));
 const dependencies = fileURLToPath(new URL('./node_modules/', import.meta.url));
 const apiProxy = (port: number) => ({
+  '/api/v1/': `http://${loopback}:${port}`,
   '^/health/(live|ready)$': `http://${loopback}:${port}`,
 });
 

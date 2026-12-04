@@ -13,7 +13,7 @@ from scripts.project import (
 
 
 VERSION = "0003_tenant_authorization"
-MIGRATION = f"migrations/{VERSION}.sql"
+VERSIONS = (VERSION, "0004_workspace_sessions")
 FIXTURES = "backend/tests/fixtures/database"
 BASELINE = ("shared/core.sql", "schema.sql")
 
@@ -41,7 +41,7 @@ DO $$ BEGIN RAISE EXCEPTION 'applied migration checksum differs'; END $$;
 \echo already-applied
 \else
 REVOKE ALL ON TABLE evidence_schema_migrations FROM PUBLIC, :"runtime_role";
-\i {MIGRATION}
+\i :migration_file
 INSERT INTO evidence_schema_migrations (version, checksum) VALUES (:'version', :'checksum');
 \echo applied
 \endif
@@ -77,9 +77,12 @@ class Database:
             **variables,
         }
         argv = [self.psql, "-X", "-w", "-qAt", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"]
+        bindings = []
         for name, value in params.items():
-            argv.extend(("-v", f"{name}={value}"))
-        result = run_probe(argv, env=env, input_text=sql, timeout=30)
+            key = f"EVIDENCEOS_SQL_{name}"
+            env[key] = str(value)
+            bindings.append(f"\\getenv {name} {key}")
+        result = run_probe(argv, env=env, input_text="\n".join([*bindings, sql]), timeout=30)
         if result.returncode:
             # Keep raw database errors and any data bound to SQL out of logs.
             assertion = re.search(r"\bE02 assertion: ([a-z0-9_]+)\b", result.stderr)
@@ -92,9 +95,11 @@ class Database:
             raise ProbeError(f"{step} failed (psql exit {result.returncode}{detail})")
         return result.stdout.splitlines()
 
-    def migrate(self, schema):
-        checksum = sha256((ROOT / MIGRATION).read_text(encoding="utf-8").encode("utf-8")).hexdigest()
-        lines = self.execute(VERSION, self.owner, schema, MIGRATE, version=VERSION, checksum=checksum)
+    def migrate(self, schema, version=VERSION):
+        path = f"migrations/{version}.sql"
+        checksum = sha256((ROOT / path).read_text(encoding="utf-8").encode("utf-8")).hexdigest()
+        lines = self.execute(version, self.owner, schema, MIGRATE, version=version,
+                             checksum=checksum, migration_file=path)
         states = set(lines) & {"applied", "already-applied"}
         if len(states) != 1:
             raise ProbeError("migration returned an unexpected result")
@@ -160,8 +165,9 @@ def run(command):
         if command == "test-migrations":
             test_migrations(db)
         else:
-            state = db.migrate("public")
-            print(f"PostgreSQL {db.version}: development {VERSION} {state}.")
+            for version in VERSIONS:
+                state = db.migrate("public", version)
+                print(f"PostgreSQL {db.version}: development {version} {state}.")
         return 0
     except (OSError, ProbeError) as exc:
         detail = str(exc) if isinstance(exc, ProbeError) else "migration artifact unavailable"

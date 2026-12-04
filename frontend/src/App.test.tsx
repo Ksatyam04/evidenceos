@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { App } from './App';
+import { ComponentFixture } from './App';
 
 const ready = { status: 'ok' };
 
@@ -9,16 +9,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('local connection panel', () => {
+const noSession = () => Response.json({ code: 'session_required' }, { status: 401 });
+
+describe('isolated connection component fixtures with mocked HTTP', () => {
   it('shows pending status then displays the actual response', async () => {
-    const request = vi.fn().mockResolvedValue(Response.json(ready));
+    const request = vi.fn(async (path: string) => path === '/health/ready' ? Response.json(ready) : noSession());
     vi.stubGlobal('fetch', request);
-    render(<App />);
+    render(<ComponentFixture path="/connection" />);
 
     expect(screen.getByRole('status').textContent).toContain('Checking connection');
-    expect(screen.getByRole<HTMLButtonElement>('button').disabled).toBe(true);
+    expect(screen.getByRole('button').getAttribute('aria-disabled')).toBe('true');
     await screen.findByText('Local prerequisites ready');
-    expect(screen.getByRole<HTMLButtonElement>('button').disabled).toBe(false);
+    expect(screen.getByRole('button').getAttribute('aria-disabled')).toBe('false');
     expect(request).toHaveBeenCalledWith('/health/ready', expect.objectContaining({ cache: 'no-store' }));
   });
 
@@ -26,8 +28,8 @@ describe('local connection panel', () => {
     const request = vi.fn()
       .mockResolvedValueOnce(Response.json({ code: 'database_unavailable' }, { status: 503 }))
       .mockResolvedValueOnce(Response.json(ready));
-    vi.stubGlobal('fetch', request);
-    render(<App />);
+    vi.stubGlobal('fetch', (path: string) => path === '/health/ready' ? request() : Promise.resolve(noSession()));
+    render(<ComponentFixture path="/connection" />);
 
     await screen.findByText('Database unavailable');
     fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
@@ -39,8 +41,57 @@ describe('local connection panel', () => {
     () => Promise.reject(new TypeError('Disconnected')),
     () => Promise.resolve(Response.json({ status: 'ready' })),
   ])('treats a disconnected or unexpected API response as unavailable', async (request) => {
-    vi.stubGlobal('fetch', request);
-    render(<App />);
+    vi.stubGlobal('fetch', (path: string) => path === '/health/ready' ? request() : Promise.resolve(noSession()));
+    render(<ComponentFixture path="/connection" />);
     await screen.findByText('API unavailable');
+  });
+});
+
+describe('isolated workspace component fixtures with mocked HTTP', () => {
+  const user = { id: '00000000-0000-0000-0000-000000000001', email: 'viewer@example.com' };
+  const tenant = '00000000-0000-0000-0000-000000000002';
+  const member = { tenant_id: tenant, tenant_name: 'Synthetic workspace', role: 'viewer', user_id: user.id, active: true };
+
+  it('loads a protected route through session failure and retry', async () => {
+    const session = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Disconnected'))
+      .mockResolvedValueOnce(Response.json({ user, memberships: [member] }));
+    const request = vi.fn(async (path: string) => {
+      if (path === '/api/v1/me') return session();
+      if (path === '/health/ready') return Response.json(ready);
+      return Response.json({ items: [], next_cursor: null });
+    });
+    vi.stubGlobal('fetch', request);
+    render(<ComponentFixture path={`/workspaces/${tenant}/investigations`} />);
+    expect(screen.getByText('Checking your session…')).toBeTruthy();
+    await screen.findByRole('heading', { name: 'Session unavailable' });
+    expect(request.mock.calls.some(([path]) => path.includes('/tenants/'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByRole('heading', { name: 'No investigations yet' });
+  });
+
+  it('does not load a tenant with an inactive membership', async () => {
+    const request = vi.fn(async (path: string) => path === '/api/v1/me'
+      ? Response.json({ user, memberships: [{ ...member, active: false }] })
+      : Response.json(ready));
+    vi.stubGlobal('fetch', request);
+    render(<ComponentFixture path={`/workspaces/${tenant}/collections`} />);
+    await screen.findByRole('heading', { name: 'No active workspace' });
+    expect(request.mock.calls.some(([path]) => path.includes('/tenants/'))).toBe(false);
+  });
+
+  it('clears protected content when a list reports an expired session', async () => {
+    const session = vi.fn()
+      .mockResolvedValueOnce(Response.json({ user, memberships: [member] }))
+      .mockResolvedValueOnce(noSession());
+    vi.stubGlobal('fetch', async (path: string) => {
+      if (path === '/api/v1/me') return session();
+      if (path === '/health/ready') return Response.json(ready);
+      return noSession();
+    });
+    render(<ComponentFixture path={`/workspaces/${tenant}/collections`} />);
+    await screen.findByRole('heading', { name: 'Sign in' });
+    await screen.findByText('Your session ended. Sign in to continue.');
+    expect(screen.queryByRole('link', { name: 'Collections' })).toBeNull();
   });
 });

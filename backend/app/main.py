@@ -1,14 +1,16 @@
-"""Loopback foundation API. The only public data is operational status."""
+"""Loopback API for health, sessions and the read-only EvidenceOS workspace."""
 
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException
 
 from scripts.project import ProbeError, runtime_database
+from backend.app.workspace import WorkspaceError, install_workspace
 
 
 class Health(BaseModel):
@@ -30,7 +32,7 @@ class ProblemResponse(JSONResponse):
     media_type = "application/problem+json"
 
 
-app = FastAPI(title="EvidenceOS foundation", version="0.1.0", docs_url=None, redoc_url=None)
+health = APIRouter()
 
 
 def problem(status, title, detail, code, headers=None):
@@ -42,14 +44,12 @@ def problem(status, title, detail, code, headers=None):
     )
 
 
-@app.middleware("http")
 async def prevent_status_caching(request: Request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     return response
 
 
-@app.exception_handler(HTTPException)
 async def http_error(_request: Request, exc: HTTPException):
     if exc.status_code == 404:
         return problem(404, "Not found", "This route is unavailable.", "not_found")
@@ -60,12 +60,12 @@ async def http_error(_request: Request, exc: HTTPException):
                    "request_failed", exc.headers)
 
 
-@app.get("/health/live", response_model=Health, operation_id="healthLive")
+@health.get("/health/live", response_model=Health, operation_id="healthLive")
 def live():
     return Health(status="ok")
 
 
-@app.get(
+@health.get(
     "/health/ready", response_model=Health, operation_id="healthReady",
     responses={503: {
         "description": "Database prerequisite unavailable",
@@ -79,3 +79,31 @@ def ready():
         return problem(503, "Service unavailable", "The local database prerequisite failed.",
                        "database_unavailable")
     return Health(status="ok")
+
+
+async def workspace_error(_request: Request, exc: WorkspaceError):
+    return problem(exc.status, "Request failed", exc.detail, exc.code)
+
+
+async def database_error(_request: Request, _exc: ProbeError):
+    return problem(503, "Service unavailable", "The local database could not complete this request.",
+                   "database_unavailable")
+
+
+async def validation_error(_request: Request, _exc: RequestValidationError):
+    return problem(422, "Invalid input", "Check the submitted fields or route parameters.", "invalid_input")
+
+
+def create_app(**workspace_options):
+    api = FastAPI(title="EvidenceOS", version="0.1.0", docs_url=None, redoc_url=None)
+    api.middleware("http")(prevent_status_caching)
+    api.add_exception_handler(HTTPException, http_error)
+    api.add_exception_handler(WorkspaceError, workspace_error)
+    api.add_exception_handler(ProbeError, database_error)
+    api.add_exception_handler(RequestValidationError, validation_error)
+    api.include_router(health)
+    install_workspace(api, **workspace_options)
+    return api
+
+
+app = create_app()
