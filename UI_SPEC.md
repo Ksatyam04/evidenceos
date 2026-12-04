@@ -22,6 +22,14 @@ Render queued → parsing → chunking → indexing → ready, or actionable fai
 
 ## Answers and reviews
 
+### Stored source reader
+
+Open a ready version from Collections. Place the document and version above a paper-white reading pane and a pale green evidence pane. Use the existing Georgia heading and Segoe UI text, 16 px passage text, 16–24 px spacing and the workspace teal `#165c58` for links and focus. Let the passage use the wider column on desktop. Stack the reading and evidence panes on narrow screens and provide a shortcut to the passage finder.
+
+Use the stored order for previous and next navigation. The evidence pane offers a bounded outline filtered by heading or source anchor. A passage link pins the workspace, collection, document, version and stored section ID. Opening it focuses the passage heading. An unknown section has an explicit unavailable state with a link to the first passage of the same version. Keep source text literal and show the original notice, anchor, SHA-256 and parser revision. The reader handles stored passages independently of generated answers.
+
+### Generated answers and change reviews
+
 Show retrieval-only or generated mode prominently. When no usable generator exists, explain partial LLM coverage and preserve evidence search. An explicit generation request must fail visibly instead of silently changing mode. Display source/version, quoted passage, section link and snapshot identity for each citation. A citation link alone is not a support score.
 
 Keep comparison reports distinct from proposed actions. A draft note contains observed change, affected behavior, suggested verification steps, limitations and citations; it does not execute a migration. The confirmation button stays disabled for viewers, expired proposals, changed content or revoked scope. Confirmation sends the server-issued token and exact hash with CSRF/idempotency protection. Editing content requires a new proposal and token. Repeated clicks return the original note.

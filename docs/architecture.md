@@ -50,6 +50,12 @@ The document pane subscribes to cookie-authenticated SSE and polls the authorize
 
 `scripts/model_trial.py` runs a standalone Windows CPU probe within the project cache. It checks the official model and runtime archive digests before starting a single authenticated llama.cpp process at `127.0.0.1:8080`. The script exercises the GGUF chat template using fixed synthetic evidence and records token counts, timing, output checks and Windows process memory counters. It stops its child process after completion or a timeout or resource failure. It operates independently of FastAPI, the worker and PostgreSQL. The [trial runbook](model-trial.md) records the exact pins, limits and observed results.
 
+## E14 stored passage inspection
+
+The collection URL holds the document and version IDs and an optional stored section ID. React opens a version only when the authorized document detail lists it as ready in the selected collection. `getVersionSource` checks the session and live source scope against PostgreSQL and supplies the ordered sections and version provenance. The client keeps this response in the tenant's in-memory query client under its document and version IDs. It checks the returned document ID and resolves the selected section only within that response. Original source anchors are shown as text because the durable link uses the stored section UUID. Source content renders literally, with whitespace preserved.
+
+The reader renders one passage and up to six outline links at a time. Previous and next follow stored order, and the outline filters all headings and anchors in the authorized version. On narrow screens the evidence pane sits below the reading pane. Selecting a passage focuses its heading. The unavailable state offers explicit recovery within the same source version, and source failures replace the displayed passage. These links are available for source inspection ahead of retrieval and generated citations.
+
 ## Product design
 
 ```mermaid

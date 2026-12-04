@@ -152,6 +152,7 @@ type DocumentDetail = {
   id: string; title: string; collection_id: string; source_kind: string; versions: DocumentVersion[];
 };
 export type Source = {
+  document_id: string;
   filename: string | null; notice: string; source_sha256: string; parser_revision: string;
   sections: { id: string; heading: string; anchor: string; content: string }[];
 };

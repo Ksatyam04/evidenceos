@@ -272,7 +272,7 @@ def verify():
     manifest = directory / "manifest.json"
     passed = all(check["exit_code"] == 0 for check in checks)
     fixtures.write_json(manifest, {
-        "scope": "Foundation, PostgreSQL authorization, workspace navigation and E05 document ingestion",
+        "scope": "Foundation, PostgreSQL authorization, workspace navigation, E05 ingestion and E14 passage inspection",
         "mode": FIXTURE_MODE,
         "started_at": started,
         "finished_at": timestamp(),

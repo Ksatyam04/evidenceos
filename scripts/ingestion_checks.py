@@ -305,6 +305,7 @@ def exercise(db, store, password, origin, port):
 
         pending = expect(post(editor, versions, label="revoked", parent=cancelled["resource_id"],
                               token=editor_csrf), 202)
+        expect(editor.get(source), 200)
         revoked_claim = worker.claim()
         with editor.stream("GET", tenant + "/events") as response:
             stream = events(response)
@@ -313,6 +314,7 @@ def exercise(db, store, password, origin, port):
                 "AND user_id = md5('user-editor')::uuid;")
             check(next(stream, None) is None, "active_stream_closes_after_revocation")
         expect(editor.get(job), 404, "not_found")
+        expect(editor.get(source), 404, "not_found")
         expect(editor.get(tenant + "/events"), 404, "not_found")
         try:
             worker.process(revoked_claim)

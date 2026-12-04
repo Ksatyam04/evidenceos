@@ -31,6 +31,8 @@ Open `http://127.0.0.1:5104` and sign in. Open an existing collection, choose **
 
 The document pane shows durable ingestion phases and offers **Cancel ingestion** while a job is active. Reloading restores the current phase from PostgreSQL. SSE replays retained events and refreshes the document and collection when a cursor has expired. While SSE is unavailable, the selected document refreshes every five seconds. An expired worker lease can be reclaimed after a short retry delay. Sections published before a failed or cancelled upload remain readable by active workspace members.
 
+In a ready source, use **Previous passage**, **Next passage** or **Browse passages** to navigate the stored sections. The evidence pane lets you find headings and source anchors and inspect the source notice and provenance. **Permalink to this passage** opens the same section of the same immutable version after reload. A missing passage shows an unavailable state and offers the first passage of that version when it exists. Opening a passage moves keyboard focus to its heading. **Back to versions** returns focus to the version control.
+
 ## Migrate and verify
 
 The migration runner applies versioned authorization, session and ingestion changes to the existing baseline. It provisions a local worker key in the ignored `.cache/ingestion-worker.key`. Keep the key private and retain it across restarts. The worker uses the existing runtime login and the key to claim and transition ingestion jobs. Smoke uses disposable schemas and independently generated worker keys on the same PostgreSQL service. See the [database authorization runbook](docs/database-authorization.md).
@@ -45,7 +47,7 @@ The migration runner applies versioned authorization, session and ingestion chan
 | `python -m scripts.project smoke` | Checks native PostgreSQL migrations, role restrictions, live sessions and CSRF, and upload, lease recovery, cancellation and SSE replay. |
 | `npm test` | Isolated React component fixtures with mocked HTTP for connection, session and guarded route states. |
 | `npm run build` | Strict TypeScript checks and a Vite build in `frontend/dist`. |
-| `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in Edge with a real API, worker and synthetic PostgreSQL rows. Covers upload, live progress, version reload, source preview, validation and workspace isolation. Saves private screenshots and a manifest under `.cache/verification`. |
+| `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in Edge with a real API, worker and synthetic PostgreSQL rows. Covers upload, live progress, exact passage links, keyboard and mobile source navigation, unavailable passages, validation and workspace isolation. Saves private screenshots and a manifest under `.cache/verification`. |
 
 Commands that require a service or dependency exit nonzero when it is unavailable. `verify` records failures and uses isolated HTTP ports. The fixture worker and migration tests use checked-in synthetic inputs. The readiness probe reads catalog metadata using the configured runtime role.
 

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import {
-  ApiError, cancelIngestion, eventUrl, listDocuments, readDocument, readSource, sendUpload, type DocumentVersion,
+  ApiError, cancelIngestion, eventUrl, listDocuments, readDocument, sendUpload, type DocumentVersion,
 } from './api';
+import { SourceReader } from './SourceReader';
 
 const phases: Record<string, string> = {
   queued: 'Queued', parsing: 'Parsing', chunking: 'Chunking', publishing: 'Saving sections',
@@ -107,26 +108,6 @@ function UploadPanel({ tenant, collection, document, version, onSaved, reload }:
   </form>;
 }
 
-function SourceReader({ tenant, version }: { tenant: string; version: string }) {
-  const source = useQuery({ queryKey: [tenant, 'source', version],
-    queryFn: ({ signal }) => readSource(tenant, version, signal) });
-  if (source.isPending) return <p role="status">Loading source…</p>;
-  if (source.isError) return <p role="alert">{errorMessage(source.error)}</p>;
-  return <article className="panel source-reader">
-    <h3>Source preview</h3>
-    {source.data.filename && <p>{source.data.filename}</p>}
-    <p>{source.data.notice}</p>
-    <details><summary>Source provenance</summary>
-      <dl><dt>SHA-256</dt><dd><code>{source.data.source_sha256}</code></dd>
-        <dt>Parser revision</dt><dd>{source.data.parser_revision}</dd></dl>
-    </details>
-    {source.data.sections.map((section) => <section key={section.id} id={`source-${section.id}`}>
-      {section.heading && <h4>{section.heading}</h4>}
-      <pre>{section.content}</pre>
-    </section>)}
-  </article>;
-}
-
 type Progress = { phase: string; attempt_count: number };
 type ProgressEvent = Progress & { version_id: string; document_id: string };
 const terminal = (version: DocumentVersion) => ['ready', 'rejected'].includes(version.status);
@@ -138,8 +119,11 @@ export function CollectionDocuments({ tenant, collection, canWrite, onUnauthoriz
   const [search, setSearch] = useSearchParams();
   const documentId = search.get('document') ?? '';
   const selected = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(documentId) ? documentId : '';
+  const preview = search.get('version');
+  const passage = search.get('passage');
   const [openUpload, setOpenUpload] = useState(false);
-  const [preview, setPreview] = useState('');
+  const collectionHeading = useRef<HTMLHeadingElement>(null);
+  const sourceToggle = useRef<HTMLButtonElement>(null);
   const [focusVersion, setFocusVersion] = useState('');
   const focusUploadedVersion = useCallback((row: HTMLLIElement | null) => { row?.focus(); }, []);
   const [progress, setProgress] = useState<Record<string, Progress>>({});
@@ -218,11 +202,15 @@ export function CollectionDocuments({ tenant, collection, canWrite, onUnauthoriz
 
   function select(id: string) {
     setSearch({ document: id }, { replace: true });
-    setPreview('');
     setFocusVersion('');
     setProgress({});
     setCancelProblem('');
     setOpenUpload(false);
+  }
+
+  function closeSource() {
+    (sourceToggle.current ?? collectionHeading.current)?.focus();
+    setSearch({ document: selected });
   }
 
   function saved(id: string, versionId: string) {
@@ -251,6 +239,7 @@ export function CollectionDocuments({ tenant, collection, canWrite, onUnauthoriz
   }
 
   const currentVersion = document?.versions[0];
+  const readyVersion = document?.versions.find((version) => version.id === preview && version.status === 'ready');
   const phase = (version: DocumentVersion) => {
     if (version.status === 'ready') return 'ready';
     if (version.status === 'rejected') return version.validation.error_code === 'cancelled' ? 'cancelled' : 'failed';
@@ -262,11 +251,18 @@ export function CollectionDocuments({ tenant, collection, canWrite, onUnauthoriz
   </section>;
   return <>
     <div className="document-toolbar">
-      <h2>{list.data?.collectionName ?? 'Documents'}</h2>
+      <h2 ref={collectionHeading} tabIndex={-1}>{list.data?.collectionName ?? 'Documents'}</h2>
       {canWrite && <button type="button" className="secondary" aria-expanded={openUpload}
         onClick={() => setOpenUpload(!openUpload)}>{openUpload ? 'Close upload' : 'New document'}</button>}
     </div>
     {openUpload && <UploadPanel tenant={tenant} collection={collection} onSaved={saved} reload={() => void refresh()} />}
+    {preview !== null && !detail.isPending && !detail.isError && document && (readyVersion
+      ? <SourceReader key={readyVersion.id} tenant={tenant} documentId={document.id} title={document.title}
+        version={readyVersion} passage={passage} onClose={closeSource} onUnauthorized={onUnauthorized} />
+      : <section className="panel" aria-label="Source reader">
+        <p role="alert">This source version is unavailable.</p>
+        <button type="button" className="secondary" onClick={closeSource}>Back to versions</button>
+      </section>)}
     <div className="document-layout">
       <section className="panel document-list" aria-label="Documents in this collection">
         {list.isPending ? <p role="status">Loading documents…</p>
@@ -300,7 +296,8 @@ export function CollectionDocuments({ tenant, collection, canWrite, onUnauthoriz
                       <p>{errors[version.validation.error_code] ?? 'Processing failed. Review the file and try again.'}</p>}
                   </div>
                   {version.status === 'ready' && <button type="button" className="secondary"
-                    onClick={() => setPreview(preview === version.id ? '' : version.id)}>
+                    ref={preview === version.id ? sourceToggle : undefined}
+                    onClick={() => preview === version.id ? closeSource() : setSearch({ document: selected, version: version.id })}>
                     {preview === version.id ? 'Close source' : 'Read source'}</button>}
                   {canWrite && version.job_id && !terminal(version) && <button type="button" className="secondary"
                     disabled={Boolean(cancelling)} onClick={() => void cancel(version.job_id!)}>
@@ -308,8 +305,6 @@ export function CollectionDocuments({ tenant, collection, canWrite, onUnauthoriz
                 </li>)}
               </ol> : <p>No versions are available.</p>}
             </section>
-            {preview && document.versions.some((version) => version.id === preview && version.status === 'ready') &&
-              <SourceReader tenant={tenant} version={preview} />}
             {canWrite && currentVersion && document.source_kind === 'upload' && <UploadPanel key={selected} tenant={tenant}
               collection={collection} document={selected} version={currentVersion}
               onSaved={saved} reload={() => void refresh()} />}

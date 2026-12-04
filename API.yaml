@@ -98,7 +98,7 @@ paths:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {name: version_id, in: path, required: true, schema: {type: string, format: uuid}}]
     get:
       operationId: getVersionSource
-      description: Authorized sanitized source view. Never render uploaded scripts or use a client filesystem path.
+      description: Authorized sanitized source view for a ready immutable version. Returns the document ID, source provenance and stored sections in ordinal order. Each section carries its stored UUID, heading, original anchor and literal text. Resolve a reader passage link only among the sections returned for its exact version. Never render uploaded scripts or use a client filesystem path.
       responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
   /api/v1/tenants/{tenant_id}/collections/{collection_id}/indexes:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]

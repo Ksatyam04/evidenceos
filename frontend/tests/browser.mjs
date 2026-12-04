@@ -48,7 +48,7 @@ async function checkBrowser() {
         : { channel: 'msedge' }),
       timeout: 15_000,
     });
-    const page = await browser.newPage({ viewport: sizes[0], reducedMotion: 'reduce' });
+    const page = await browser.newPage({ viewport: sizes[0], reducedMotion: 'reduce', hasTouch: true });
     await page.addInitScript(() => {
       const EventStream = window.EventSource;
       window.ingestionEvents = [];
@@ -202,7 +202,11 @@ async function checkBrowser() {
       await form.getByRole('checkbox').check();
     };
     await fillVersion(initial, 'v1', 'guide.html', Buffer.from(
-      '<h1 id="workflow">Original workflow</h1><p>Original step.</p><script>discard_synthetic</script>',
+      '<h1 id="workflow">Original workflow</h1><p>Original step.</p><script>discard_synthetic</script>' +
+      '<h2 id="verify-window">Verification window</h2>' +
+      '<p>Allow the receiver ten minutes to acknowledge the sample dispatch.</p>' +
+      '<p>Keep the dispatch open until the acknowledgment is recorded.</p>' +
+      '<h2 id="rollback">Rollback</h2><p>Return the sample dispatch to the queue.</p>',
     ));
     phase = 'browser initial version acceptance';
     const acceptedUpload = page.waitForResponse((response) => response.request().method() === 'POST'
@@ -219,18 +223,96 @@ async function checkBrowser() {
     await page.getByRole('heading', { name: 'Original workflow' }).waitFor();
     assert.equal(await page.getByText('discard_synthetic').count(), 0);
 
-    phase = 'browser second upload receives live progress';
+    phase = 'keyboard passage navigation and exact source link';
+    const reader = page.getByRole('region', { name: 'Source reader' });
+    const focused = (locator) => locator.evaluate((element) => element === document.activeElement);
+    const targetHeading = reader.getByRole('heading', { name: 'Verification window' });
+    const nextPassage = reader.getByRole('link', { name: 'Next passage' });
+    await reader.getByRole('heading', { name: 'Original workflow' }).waitFor();
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await focused(nextPassage));
+    await page.keyboard.press('Enter');
+    await targetHeading.waitFor();
+    assert.ok(await focused(targetHeading));
+    await reader.getByText('Allow the receiver ten minutes to acknowledge the sample dispatch.', { exact: false }).waitFor();
+    assert.equal(await reader.getByText('Original step.', { exact: true }).count(), 0);
+    assert.equal(await reader.getByRole('link', { name: '2 Verification window' }).getAttribute('aria-current'), 'location');
+    await reader.getByText('verify-window', { exact: true }).waitFor();
+    await reader.getByText('Original synthetic browser fixture.', { exact: true }).waitFor();
+    const passageUrl = page.url();
+    assert.equal(new URL(await reader.getByRole('link', { name: 'Permalink to this passage' }).getAttribute('href'), passageUrl).href, passageUrl);
+    await page.reload();
+    await targetHeading.waitFor();
+    assert.ok(await focused(targetHeading));
+
+    phase = 'source request failure and live retry';
+    const sourceRequest = '**/api/v1/tenants/*/versions/*/source';
+    await page.route(sourceRequest, disconnect);
+    await page.reload();
+    await reader.getByRole('alert').getByText('The source could not be loaded.', { exact: false }).waitFor();
+    assert.equal(await targetHeading.count(), 0);
+    await page.unroute(sourceRequest, disconnect);
+    await reader.getByRole('button', { name: 'Retry source' }).click();
+    await targetHeading.waitFor();
+    assert.ok(await focused(targetHeading));
+
+    phase = 'responsive passage reader and accessibility';
+    const layout = reader.locator('.source-panes');
+    const reading = reader.getByRole('article', { name: 'Verification window' });
+    const evidence = reader.getByRole('complementary', { name: 'Passage evidence' });
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const boxes = await layout.evaluate((element) => Array.from(element.children, (child) => {
+        const { x, y, right, bottom } = child.getBoundingClientRect();
+        return { x, y, right, bottom };
+      }));
+      if (size.width >= 1440) assert.ok(boxes[0].right <= boxes[1].x && boxes[0].y === boxes[1].y);
+      else assert.ok(boxes[0].bottom <= boxes[1].y && boxes[0].x === boxes[1].x);
+      await reader.screenshot({ path: resolve(artifactDir, `source-passage-${size.width}x${size.height}.png`) });
+    }
+    await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+    const passageViolations = await page.evaluate(async () => (await window.axe.run()).violations.map(({ id }) => id));
+    assert.deepEqual(passageViolations, [], `axe rule IDs: ${passageViolations.join(', ')}`);
+
+    phase = 'mobile passage finder, provenance and focus return';
+    await reading.getByRole('button', { name: 'Browse passages' }).tap();
+    const finder = evidence.getByRole('searchbox', { name: 'Find a passage' });
+    assert.ok(await focused(finder));
+    await finder.fill('nonexistent-anchor');
+    await evidence.getByRole('status').getByText('No matching passages.').waitFor();
+    await finder.fill('verify-window');
+    await evidence.getByRole('status').getByText('Showing 1 of 1 matching passages.').waitFor();
+    await finder.fill('rollback');
+    await evidence.getByRole('link', { name: '3 Rollback' }).tap();
+    const rollback = reader.getByRole('heading', { name: 'Rollback' });
+    await rollback.waitFor();
+    assert.ok(await focused(rollback));
+    await page.goBack();
+    await targetHeading.waitFor();
+    assert.ok(await focused(targetHeading));
+    await evidence.getByText('Source provenance', { exact: true }).tap();
+    await evidence.getByText('SHA-256', { exact: true }).waitFor();
+    await reader.getByRole('button', { name: 'Back to versions' }).tap();
+    const originalOpener = versionRow('v1').getByRole('button', { name: 'Read source' });
+    assert.ok(await focused(originalOpener));
+
+    phase = 'browser second upload starts with connected event stream';
     await page.waitForFunction(() => window.ingestionStreamReady);
     const versionForm = page.getByRole('group', { name: 'Add a version' });
-    await fillVersion(versionForm, 'v2', 'guide.md', Buffer.from('# Updated workflow\nSecond step.\n'));
+    await fillVersion(versionForm, 'v2', 'guide.md', Buffer.from(
+      '# Updated workflow\nSecond step.\n## Verification window\nUse the revised procedure.\n',
+    ));
     const acceptedVersion = page.waitForResponse((response) => response.request().method() === 'POST'
       && /\/documents\/[^/]+\/versions$/.test(response.url()));
     await versionForm.getByRole('button', { name: 'Upload version' }).click();
     const versionResponse = await acceptedVersion;
     assert.equal(versionResponse.status(), 202);
-    const { job_id: jobId } = await versionResponse.json();
+    const { job_id: jobId, resource_id: secondVersion } = await versionResponse.json();
+    phase = 'browser second upload becomes ready and retains version focus';
     await versionRow('v2').getByText('Ready to read').waitFor();
     assert.equal(await versionRow('v2').evaluate((row) => row === document.activeElement), true);
+    phase = 'browser second upload receives live ready event';
     await page.waitForFunction((id) => window.ingestionEvents.some((event) =>
       event.job_id === id && event.phase === 'ready'), jobId);
     await page.reload();
@@ -239,6 +321,20 @@ async function checkBrowser() {
     await page.getByText('Second step.', { exact: true }).waitFor();
     await versionRow('v1').getByRole('button', { name: 'Read source' }).click();
     await page.getByText('Original step.', { exact: true }).waitFor();
+
+    phase = 'passage from another version is unavailable';
+    const unavailableLink = new URL(passageUrl);
+    unavailableLink.searchParams.set('version', secondVersion);
+    await page.goto(unavailableLink.href);
+    const missingPassage = reader.getByRole('heading', { name: 'Passage unavailable' });
+    await missingPassage.waitFor();
+    assert.ok(await focused(missingPassage));
+    assert.equal(await reader.getByText('Second step.', { exact: true }).count(), 0);
+    assert.equal(await reader.getByText('Use the revised procedure.', { exact: true }).count(), 0);
+    await reader.screenshot({ path: resolve(artifactDir, 'source-passage-unavailable-mobile.png') });
+    await reader.getByRole('link', { name: 'Open first passage' }).tap();
+    await reader.getByText('Second step.', { exact: true }).waitFor();
+    await reader.getByRole('button', { name: 'Back to versions' }).tap();
 
     phase = 'browser parser rejection while event streaming is unavailable';
     const sse = '**/api/v1/tenants/*/events';
@@ -267,6 +363,12 @@ async function checkBrowser() {
     await page.getByText('Example text', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'New document' }).count(), 0);
     assert.equal(await page.getByText('Browser workflow guide').count(), 0);
+    const mixedScope = new URL(page.url());
+    mixedScope.searchParams.set('version', new URL(passageUrl).searchParams.get('version'));
+    mixedScope.searchParams.set('passage', new URL(passageUrl).searchParams.get('passage'));
+    await page.goto(mixedScope.href);
+    await reader.getByRole('alert').getByText('This source version is unavailable.').waitFor();
+    assert.equal(await reader.getByText('verify-window', { exact: true }).count(), 0);
 
     phase = 'unauthorized deep link and sign-out revocation';
     await page.goto(origin + '/workspaces/00000000-0000-0000-0000-000000000000/collections');
@@ -285,13 +387,17 @@ async function checkBrowser() {
     phase = 'browser report';
     await writeFile(resolve(artifactDir, 'browser.json'), JSON.stringify({
       mode: 'built_application_with_synthetic_postgresql_data', browser_version: browser.version(),
-      viewports: sizes, accessibility_violations: [...violations, ...documentViolations],
+      viewports: sizes, accessibility_violations: [...violations, ...passageViolations, ...documentViolations],
       checks: ['live readiness and retry', 'credential failure and real sign-in', 'literal source metadata',
         'responsive workspace', 'keyboard routing and focus', 'protected content gated during session reload',
         'tenant-scoped pending and empty states', 'browser offline list failure and live retry', 'role-aware settings', 'registry and reviews',
         'upload HTML and Markdown versions through the live worker and PostgreSQL',
         'focus the uploaded version, receive its live SSE and reload both immutable sources',
         'display parser rejection with SSE unavailable',
+        'keyboard passage navigation, exact source permalink after reload and browser Back',
+        'source request failure and live retry to the same passage',
+        'four-viewport passage layout and mobile touch navigation, filter empty state, provenance and focus return',
+        'unavailable cross-version passage, same-version recovery and cross-workspace link isolation',
         'responsive source reader and viewer tenant isolation', 'unauthorized deep link and session revocation'],
     }, null, 2) + '\n');
   } catch (error) {
