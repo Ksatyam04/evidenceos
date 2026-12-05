@@ -292,7 +292,7 @@ def job(request: Request, tenant_id: UUID, job_id: UUID):
       SELECT coalesce((SELECT evidence_ingestion_job(j) FROM job_runs j
         JOIN evidence_ingestions i ON (i.tenant_id, i.job_id) = (j.tenant_id, j.id)
         {SCOPED_SOURCE} WHERE (j.tenant_id, j.id) = (:'tenant'::uuid, :'job'::uuid)
-          AND {VISIBLE_SOURCE}), 'null'::jsonb);
+          AND {VISIBLE_SOURCE}), evidence_index_job(:'tenant'::uuid, :'job'::uuid), 'null'::jsonb);
     """, job=job_id)
     if row is None:
         reject("not_found")

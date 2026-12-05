@@ -14,7 +14,7 @@ from scripts.project import (
 
 
 VERSION = "0003_tenant_authorization"
-VERSIONS = (VERSION, "0004_workspace_sessions", "0005_document_ingestion")
+VERSIONS = (VERSION, "0004_workspace_sessions", "0005_document_ingestion", "0006_hybrid_retrieval")
 WORKER_KEY_FILE = ROOT / ".cache" / "ingestion-worker.key"
 FIXTURES = "backend/tests/fixtures/database"
 BASELINE = ("shared/core.sql", "schema.sql")

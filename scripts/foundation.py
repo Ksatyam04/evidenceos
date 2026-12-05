@@ -37,12 +37,19 @@ def fixture_worker(directory=DEFAULT_FIXTURES):
 
 
 def worker():
+    from backend.app.index_worker import IndexWorker
     from backend.app.ingestion_worker import IngestionWorker
     from scripts.database import local_worker_key
 
     runtime_database()
-    print("Processing EvidenceOS ingestion jobs. Press Ctrl+C to stop.", flush=True)
-    IngestionWorker("public", local_worker_key()).run()
+    print("Processing EvidenceOS ingestion and index jobs. Press Ctrl+C to stop.", flush=True)
+    key = local_worker_key()
+    ingestion, indexing = IngestionWorker("public", key), IndexWorker("public", key)
+    while True:
+        ingested = ingestion.run_once()
+        indexed = indexing.run_once()
+        if not ingested and not indexed:
+            time.sleep(1)
 
 
 def listener(port):
@@ -136,6 +143,7 @@ def check_health(port, endpoint):
 def smoke():
     from scripts.database import Database, test_migrations
     from scripts.ingestion_checks import test_ingestion
+    from scripts.retrieval_checks import test_retrieval
     from scripts.workspace_checks import check_workspace_http, workspace_fixture
 
     CACHE.mkdir(exist_ok=True)
@@ -161,6 +169,7 @@ def smoke():
             check_workspace_http(port, origin, db, store, password)
     print("E03 HTTP session, CSRF and workspace authorization passed. Disposable schema removed.")
     test_ingestion()
+    test_retrieval()
 
 
 def test():
@@ -178,11 +187,11 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def run_check(checks, name, display, argv, *, env=None):
+def run_check(checks, name, display, argv, *, env=None, timeout=120):
     started = time.monotonic()
     error = None
     try:
-        result = subprocess.run(argv, cwd=ROOT, env=env, capture_output=True, timeout=120)
+        result = subprocess.run(argv, cwd=ROOT, env=env, capture_output=True, timeout=timeout)
         exit_code = result.returncode
         if exit_code and name in {"smoke", "browser"}:
             prefix = {"smoke": "smoke failed (", "browser": "Browser verification failed during "}[name]
@@ -225,9 +234,9 @@ def verify():
     run_root.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix=f"{started.replace(':', '')[:15]}-", dir=run_root))
     checks = []
-    for name in ("test", "smoke"):
+    for name, timeout in (("test", 120), ("smoke", 300)):
         display = f"python -m scripts.project {name}"
-        run_check(checks, name, display, [sys.executable, "-m", "scripts.project", name])
+        run_check(checks, name, display, [sys.executable, "-m", "scripts.project", name], timeout=timeout)
 
     npm = shutil.which("npm.cmd" if sys.platform == "win32" else "npm")
     npm_env = dict(os.environ, npm_config_cache=str(CACHE / "npm"))
@@ -272,8 +281,9 @@ def verify():
     manifest = directory / "manifest.json"
     passed = all(check["exit_code"] == 0 for check in checks)
     fixtures.write_json(manifest, {
-        "scope": "Foundation, PostgreSQL authorization, workspace navigation, E05 ingestion and E14 passage inspection",
+        "scope": "Foundation, PostgreSQL authorization, workspace navigation, E05 ingestion, E06 retrieval and E14 passage inspection",
         "mode": FIXTURE_MODE,
+        "retrieval_model_verified": any(check["name"] == "smoke" and check["exit_code"] == 0 for check in checks),
         "started_at": started,
         "finished_at": timestamp(),
         "head_commit": head_commit(),

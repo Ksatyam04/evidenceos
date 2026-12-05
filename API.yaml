@@ -105,12 +105,27 @@ paths:
     get:
       operationId: listIndexRevisions
       parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
-      responses: {'200': {$ref: '#/components/responses/Page'}, default: {$ref: '#/components/responses/Problem'}}
+      description: List ready, active and superseded hybrid revisions. The page includes the pinned embedding_model_id and chunker_revision accepted for new builds.
+      responses:
+        '200':
+          description: Index page and supported build configuration
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/responses/Page/content/application~1json/schema'}
+                  - type: object
+                    required: [embedding_model_id, chunker_revision]
+                    properties:
+                      embedding_model_id: {type: string, format: uuid}
+                      chunker_revision: {type: string}
+        default: {$ref: '#/components/responses/Problem'}
     post:
       operationId: rebuildIndex
       x-roles: [owner, editor]
       parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/IndexInput'}}}}
+      description: Queue a private hybrid build for ready versions within the collection, up to 2,000 chunks total. Poll the shared job endpoint using job_id. A successful build remains ready until owner promotion.
       responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
   /api/v1/tenants/{tenant_id}/collections/{collection_id}/active-index:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]
@@ -121,6 +136,39 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, required: [index_revision_id], properties: {index_revision_id: {type: string, format: uuid}}}}}}
       description: Atomically promote only a ready revision belonging to this collection; keep previous active revision on failure.
       responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/collections/{collection_id}/search:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]
+    post:
+      operationId: searchIndex
+      x-roles: [owner, editor, viewer]
+      description: Unsaved retrieval over the exact requested source versions. Uses the active revision unless an eligible revision is pinned. Authorization is checked again before returning passages.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/SearchInput'}}}}
+      responses:
+        '200':
+          description: Ranked passages and versioned retrieval provenance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [method, hits, provenance]
+                properties:
+                  method: {type: string, enum: [bm25, dense, rrf]}
+                  hits:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [chunk_id, section_id, document_version_id, source_sha256, anchor, passage, score]
+                      properties:
+                        chunk_id: {type: string, format: uuid}
+                        section_id: {type: string, format: uuid}
+                        document_version_id: {type: string, format: uuid}
+                        source_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+                        anchor: {type: string}
+                        passage: {type: string}
+                        score: {type: number}
+                  provenance: {type: object, description: Index, artifact and corpus hashes, requested source versions, model and tokenizer identifiers, ranking configuration and result limit.}
+        default: {$ref: '#/components/responses/Problem'}
   /api/v1/tenants/{tenant_id}/investigations:
     parameters: [{$ref: '#/components/parameters/Tenant'}]
     get:
@@ -407,7 +455,7 @@ paths:
       operationId: cancelJob
       x-roles: [owner, editor]
       parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
-      description: Cooperative cancellation; require the originating job-kind permission. Already committed effects are not undone.
+      description: Cooperatively cancel a document ingestion job with the originating job-kind permission. An index build uses the job polling route.
       responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
 components:
   securitySchemes:
@@ -585,7 +633,17 @@ components:
       properties:
         document_version_ids: {type: array, minItems: 1, maxItems: 500, uniqueItems: true, items: {type: string, format: uuid}}
         embedding_model_id: {type: string, format: uuid}
-        chunker_revision: {type: string, maxLength: 120}
+        chunker_revision: {type: string, minLength: 1, maxLength: 120}
+    SearchInput:
+      type: object
+      additionalProperties: false
+      required: [question, document_version_ids, method]
+      properties:
+        question: {type: string, minLength: 1, maxLength: 2000}
+        document_version_ids: {type: array, minItems: 1, maxItems: 40, uniqueItems: true, items: {type: string, format: uuid}}
+        method: {type: string, enum: [bm25, dense, rrf]}
+        index_revision_id: {type: [string, 'null'], format: uuid}
+        limit: {type: integer, minimum: 1, maximum: 20, default: 5}
     QueryInput:
       type: object
       additionalProperties: false

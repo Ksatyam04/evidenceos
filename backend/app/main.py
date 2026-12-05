@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 
 from scripts.project import ProbeError, runtime_database
 from backend.app.ingestion_api import install_ingestion
+from backend.app.retrieval_api import install_retrieval
 from backend.app.workspace import WorkspaceError, install_workspace
 
 
@@ -105,6 +106,7 @@ def create_app(**workspace_options):
     api.include_router(health)
     install_workspace(api, **workspace_options)
     install_ingestion(api)
+    install_retrieval(api)
     return api
 
 

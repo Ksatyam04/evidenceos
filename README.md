@@ -1,6 +1,6 @@
 # EvidenceOS
 
-EvidenceOS is a local document research workspace under development. Owners and editors can upload documents to an existing collection, add immutable versions and follow ingestion progress. Active workspace members can read validated source sections and inspect provenance. The workspace also shows saved investigation titles and evaluation suite metadata.
+EvidenceOS is a local document research workspace under development. Owners and editors can upload documents to an existing collection, add immutable versions and follow ingestion progress. Active workspace members can read validated source sections and inspect provenance. The API also supports version-scoped BM25, MiniLM cosine and reciprocal-rank fusion over private collection indexes.
 
 ## Run locally on Windows
 
@@ -13,7 +13,7 @@ python -m scripts.project migrate
 python -m scripts.project provision-local
 ~~~
 
-Run the API, ingestion worker and frontend in separate terminals.
+Run the API, ingestion and indexing worker, and frontend in separate terminals.
 
 ~~~powershell
 python -m scripts.project serve
@@ -35,23 +35,29 @@ In a ready source, use **Previous passage**, **Next passage** or **Browse passag
 
 ## Migrate and verify
 
-The migration runner applies versioned authorization, session and ingestion changes to the existing baseline. It provisions a local worker key in the ignored `.cache/ingestion-worker.key`. Keep the key private and retain it across restarts. The worker uses the existing runtime login and the key to claim and transition ingestion jobs. Smoke uses disposable schemas and independently generated worker keys on the same PostgreSQL service. See the [database authorization runbook](docs/database-authorization.md).
+The migration runner applies versioned authorization, session, ingestion and retrieval changes to the existing baseline. It provisions a local worker key in the ignored `.cache/ingestion-worker.key`. Keep the key private and retain it across restarts. The worker uses the existing runtime login and the key to claim and transition jobs. Smoke uses disposable schemas and independently generated worker keys on the same PostgreSQL service. See the [database authorization runbook](docs/database-authorization.md).
 
 | Command | What it checks or runs |
 | --- | --- |
 | `python -m scripts.project doctor` | Native tools, resources, ports and both configured database roles. Run before starting the local servers. |
 | `python -m scripts.project seed` | Stages the checked-in synthetic job with a source digest in `.cache/foundation`. |
-| `python -m scripts.project worker` | Processes PostgreSQL document ingestion jobs continuously. Apply migrations before startup. |
+| `python -m scripts.project worker` | Processes PostgreSQL document ingestion and hybrid index builds continuously. Apply migrations before startup. |
 | `python -m scripts.project fixture-worker` | Processes the standalone synthetic job staged by `seed` and writes `.cache/foundation/report.json`. |
 | `python -m scripts.project test` | Backend tests for the upload parser, foundation fixtures, API contracts and CLI dependency failures. |
-| `python -m scripts.project smoke` | Checks native PostgreSQL migrations, role restrictions, live sessions and CSRF, and upload, lease recovery, cancellation and SSE replay. |
+| `python -m scripts.project smoke` | Checks native PostgreSQL migrations, role restrictions, sessions, ingestion and all three retrieval methods with real local MiniLM. Covers failed promotion and index lease recovery. |
 | `npm test` | Isolated React component fixtures with mocked HTTP for connection, session and guarded route states. |
 | `npm run build` | Strict TypeScript checks and a Vite build in `frontend/dist`. |
 | `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in Edge with a real API, worker and synthetic PostgreSQL rows. Covers upload, live progress, exact passage links, keyboard and mobile source navigation, unavailable passages, validation and workspace isolation. Saves private screenshots and a manifest under `.cache/verification`. |
 
 Commands that require a service or dependency exit nonzero when it is unavailable. `verify` records failures and uses isolated HTTP ports. The fixture worker and migration tests use checked-in synthetic inputs. The readiness probe reads catalog metadata using the configured runtime role.
 
-Ready versions have validated sections and chunks available for the retrieval milestone. Search index creation and promotion, comparisons, generated responses, draft confirmation and evaluation execution are later work. Human review and the one-time holdout follow the [evaluation contract](ML_EVALUATION.md).
+## Search indexed versions
+
+Stage the pinned local files described in the [retrieval runbook](docs/retrieval.md). An owner or editor can queue a build for selected ready versions and poll its job to completion. An owner promotes the validated revision in one transaction. If validation or the transaction fails, the previous active revision stays searchable.
+
+Active members can choose BM25, dense cosine or reciprocal-rank fusion (RRF) over explicit versions in one collection. Search defaults to the active revision and supports pinning an older revision while its requested sources remain readable. Each hit carries the version, section, anchor and source hash for exact passage inspection. Search checks the passage and citation location against the indexed artifact before returning results.
+
+Index administration and search are available through the API. Saved search journeys, comparisons, generated responses, draft confirmation and evaluation execution belong to later milestones. Human review and the one-time holdout follow the [evaluation contract](ML_EVALUATION.md).
 
 ## Check upload parsing offline
 

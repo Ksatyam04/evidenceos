@@ -333,14 +333,14 @@ def main():
     commands = {
         "doctor": "Check native runtimes, ports and the configured database roles",
         "seed": "Stage the checked-in synthetic fixture job",
-        "worker": "Process durable document ingestion jobs",
+        "worker": "Process durable document ingestion and index build jobs",
         "fixture-worker": "Process the staged synthetic fixture job once",
         "serve": "Serve the EvidenceOS API on 127.0.0.1:8104",
         "provision-local": "Create a local account and its own workspace (interactive)",
         "smoke": "Run isolated fixture processing and live API/DB checks",
         "test": "Run the backend fixture and HTTP contract tests",
         "verify": "Run backend, smoke, frontend and browser checks with a manifest",
-        "migrate": "Apply versioned authorization changes to the existing development baseline",
+        "migrate": "Apply versioned migrations to the existing development baseline",
         "test-migrations": "Verify fresh PostgreSQL migrations and runtime authorization in a disposable schema",
         "model-trial": "Measure the pinned Qwen CPU candidate with synthetic prompts",
     }
