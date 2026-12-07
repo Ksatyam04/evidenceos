@@ -204,3 +204,38 @@ code { font: 14px/1.5 Consolas, monospace; }
   .source-reader { padding: 0; }
   .source-header, .passage-reading, .passage-evidence, .source-state { padding: 16px; }
 }
+
+.research-workspace { display: grid; gap: 16px; margin-top: 20px; }
+.research-header { display: grid; gap: 8px; }
+.research-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 31%); gap: 20px; align-items: start; }
+.research-stack, .research-form { display: grid; gap: 12px; min-width: 0; }
+.research-form { margin-top: 12px; }
+.research-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.research-form > fieldset { display: grid; gap: 12px; }
+.research-form label { display: grid; gap: 5px; }
+.research-form textarea { width: 100%; max-width: 100%; resize: vertical; }
+.research-form button { justify-self: start; margin-top: 0; }
+.research-form [role="alert"] { color: #922e20; }
+.research-form .version-checks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.version-checks legend { margin-bottom: 6px; }
+.version-checks label { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+.version-checks input { width: 1rem; min-height: 1rem; }
+.research-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.research-actions [aria-current="page"] { font-weight: 700; text-decoration-thickness: 2px; }
+.research-history { background: #edf5f0; }
+.research-history ul { padding-inline-start: 20px; margin-block: 10px; }
+.research-history li + li { margin-top: 8px; }
+.citation-source { color: var(--muted); }
+.citation h4, .comparison-passage h4 { margin: 5px 0; }
+.research-workspace blockquote { margin: 12px 0; padding-left: 12px; border-left: 2px solid var(--border);
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+.research-workspace details { margin-top: 12px; }
+.research-workspace summary { cursor: pointer; }
+.comparison-list { margin: 0; padding: 0; list-style: none; }
+.comparison-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.comparison-passage { padding: 12px; background: #edf5f0; overflow-wrap: anywhere; }
+.change-kind { text-transform: capitalize; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 1000px) { .research-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .comparison-pair { grid-template-columns: minmax(0, 1fr); } }

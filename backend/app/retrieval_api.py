@@ -32,6 +32,12 @@ def unique_ids(value):
     return value
 
 
+def valid_question(value: str) -> str:
+    if NON_TEXT_CHARACTERS.search(value) or not value.strip():
+        raise ValueError("invalid question")
+    return value
+
+
 class IndexInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     document_version_ids: list[UUID] = Field(min_length=1, max_length=500)
@@ -53,13 +59,7 @@ class SearchInput(BaseModel):
     index_revision_id: UUID | None = None
     limit: int = Field(default=5, ge=1, le=20)
     _unique = field_validator("document_version_ids")(unique_ids)
-
-    @field_validator("question")
-    @classmethod
-    def valid_question(cls, value):
-        if NON_TEXT_CHARACTERS.search(value) or not value.strip():
-            raise ValueError("invalid question")
-        return value
+    _question = field_validator("question")(valid_question)
 
 
 def uuid_array(values):
@@ -68,7 +68,8 @@ def uuid_array(values):
 
 @router.get("/indexes", operation_id="listIndexRevisions")
 def indexes(request: Request, tenant_id: UUID, collection_id: UUID,
-            cursor: str = Query("", max_length=512), limit: int = Query(25, ge=1, le=100)):
+            cursor: str = Query("", max_length=512), limit: int = Query(25, ge=1, le=100),
+            revision_id: UUID | None = None):
     session, _ = require_session(request)
     scope = f"indexes:{tenant_id}:{collection_id}:"
     after = ""
@@ -83,15 +84,23 @@ def indexes(request: Request, tenant_id: UUID, collection_id: UUID,
     page = scoped_query(request, tenant_id, session, """
       SELECT coalesce((SELECT jsonb_build_object('embedding_model_id', evidence_minilm_id(c.tenant_id),
         'rows', (SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY id), '[]'::jsonb) FROM (
-          SELECT id, state, manifest_sha256, created_at FROM evidence_index_revisions r
+          SELECT id, state, manifest_sha256, created_at, coalesce((
+            SELECT jsonb_agg(m.document_version_id ORDER BY m.document_version_id) FROM evidence_index_members m
+            JOIN evidence_document_versions v ON (v.tenant_id, v.id) = (m.tenant_id, m.document_version_id)
+            JOIN evidence_documents d ON (d.tenant_id, d.id) = (v.tenant_id, v.document_id)
+            WHERE (m.tenant_id, m.index_revision_id) = (r.tenant_id, r.id)
+              AND d.collection_id = r.collection_id AND v.status = 'ready' AND d.deleted_at IS NULL
+          ), '[]'::jsonb) AS document_version_ids FROM evidence_index_revisions r
           WHERE (r.tenant_id, r.collection_id) = (c.tenant_id, c.id)
             AND r.configuration->>'format' = :'format' AND r.state IN ('ready', 'active', 'superseded')
+            AND (nullif(:'revision', '') IS NULL OR r.id = nullif(:'revision', '')::uuid)
             AND (nullif(:'after', '') IS NULL OR id > nullif(:'after', '')::uuid)
           ORDER BY id LIMIT :count
         ) p))
         FROM evidence_collections c WHERE (c.tenant_id, c.id) = (:'tenant'::uuid, :'collection'::uuid)
           AND c.deleted_at IS NULL), 'null'::jsonb);
-    """, collection=collection_id, after=after, count=limit + 1, format=CONFIG["format"])
+    """, collection=collection_id, after=after, count=limit + 1, format=CONFIG["format"],
+        revision=revision_id or "")
     if page is None:
         reject("not_found")
     rows = page.pop("rows")

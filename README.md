@@ -1,6 +1,6 @@
 # EvidenceOS
 
-EvidenceOS is a local document research workspace under development. Owners and editors can upload documents to an existing collection, add immutable versions and follow ingestion progress. Active workspace members can read validated source sections and inspect provenance. The API also supports version-scoped BM25, MiniLM cosine and reciprocal-rank fusion over private collection indexes.
+EvidenceOS is a local document research workspace. Owners and editors can upload and version documents, save cited searches, compare versions and leave private feedback. Active members can reopen shared results and inspect their exact source passages. The workspace currently provides retrieval using BM25, MiniLM cosine and reciprocal-rank fusion.
 
 ## Run locally on Windows
 
@@ -35,7 +35,7 @@ In a ready source, use **Previous passage**, **Next passage** or **Browse passag
 
 ## Migrate and verify
 
-The migration runner applies versioned authorization, session, ingestion and retrieval changes to the existing baseline. It provisions a local worker key in the ignored `.cache/ingestion-worker.key`. Keep the key private and retain it across restarts. The worker uses the existing runtime login and the key to claim and transition jobs. Smoke uses disposable schemas and independently generated worker keys on the same PostgreSQL service. See the [database authorization runbook](docs/database-authorization.md).
+The migration runner applies versioned authorization, session, ingestion, retrieval and saved research changes to the existing baseline. It provisions a local worker key in the ignored `.cache/ingestion-worker.key`. Keep the key private and retain it across restarts. The worker uses the existing runtime login and the key to claim and transition jobs. Smoke uses disposable schemas and independently generated worker keys on the same PostgreSQL service. See the [database authorization runbook](docs/database-authorization.md).
 
 | Command | What it checks or runs |
 | --- | --- |
@@ -44,20 +44,22 @@ The migration runner applies versioned authorization, session, ingestion and ret
 | `python -m scripts.project worker` | Processes PostgreSQL document ingestion and hybrid index builds continuously. Apply migrations before startup. |
 | `python -m scripts.project fixture-worker` | Processes the standalone synthetic job staged by `seed` and writes `.cache/foundation/report.json`. |
 | `python -m scripts.project test` | Backend tests for the upload parser, foundation fixtures, API contracts and CLI dependency failures. |
-| `python -m scripts.project smoke` | Checks native PostgreSQL migrations, role restrictions, sessions, ingestion and all three retrieval methods with real local MiniLM. Covers failed promotion and index lease recovery. |
+| `python -m scripts.project smoke` | Checks native PostgreSQL migrations, roles, sessions, ingestion, all three retrieval methods with real local MiniLM, saved research, feedback, replay and source revocation. |
 | `npm test` | Isolated React component fixtures with mocked HTTP for connection, session and guarded route states. |
 | `npm run build` | Strict TypeScript checks and a Vite build in `frontend/dist`. |
-| `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in Edge with a real API, worker and synthetic PostgreSQL rows. Covers upload, live progress, exact passage links, keyboard and mobile source navigation, unavailable passages, validation and workspace isolation. Saves private screenshots and a manifest under `.cache/verification`. |
+| `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in an installed Chromium browser with the real API, worker and a disposable PostgreSQL schema. Covers two uploads, a saved hybrid result per version, private feedback, comparison, exact passage links, reload and workspace isolation. Verifies the resulting database rows and saves private screenshots under `.cache/verification`. |
 
 Commands that require a service or dependency exit nonzero when it is unavailable. `verify` records failures and uses isolated HTTP ports. The fixture worker and migration tests use checked-in synthetic inputs. The readiness probe reads catalog metadata using the configured runtime role.
 
-## Search indexed versions
+## Save evidence and compare versions
 
-Stage the pinned local files described in the [retrieval runbook](docs/retrieval.md). An owner or editor can queue a build for selected ready versions and poll its job to completion. An owner promotes the validated revision in one transaction. If validation or the transaction fails, the previous active revision stays searchable.
+Stage the pinned MiniLM files described in the [retrieval runbook](docs/retrieval.md). Open a collection or **Investigations**, then choose **New investigation**. Select a document and its ready versions. If the index list has no match, choose **Build index for selected versions** and wait for **Index ready**. The investigation selects the completed revision when it covers the current versions. Owner promotion through the API sets the collection default.
 
-Active members can choose BM25, dense cosine or reciprocal-rank fusion (RRF) over explicit versions in one collection. Search defaults to the active revision and supports pinning an older revision while its requested sources remain readable. Each hit carries the version, section, anchor and source hash for exact passage inspection. Search checks the passage and citation location against the indexed artifact before returning results.
+Enter a question, select hybrid, keyword or semantic retrieval, and choose **Save evidence search**. Reopen the result from the investigation history or its URL. **Open cited passage** resolves the exact section and version in the source reader. Editors and owners can save a rating and optional comment. Feedback stays private to the submitting account in the application and is stored separately from evaluation data.
 
-Index administration and search are available through the API. Saved search journeys, comparisons, generated responses, draft confirmation and evaluation execution belong to later milestones. Human review and the one-time holdout follow the [evaluation contract](ML_EVALUATION.md).
+Choose **Version comparisons** in an investigation or open it through **Change Reviews**. Select before and after versions of the same document and save the report. Review side-by-side excerpts and open the original passages for context. The report records added, removed and changed sections by stable anchor or unique matching heading.
+
+Saved searches provide ranked source evidence and a clear empty state for zero matches. Generation, controlled tools, draft confirmation and evaluation execution are later milestones. Human review and the one-time holdout follow the [evaluation contract](ML_EVALUATION.md).
 
 ## Check upload parsing offline
 

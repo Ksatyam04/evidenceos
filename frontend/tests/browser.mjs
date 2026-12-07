@@ -27,6 +27,7 @@ async function checkBrowser() {
   let phase = 'Vite preview startup';
   let frontend;
   let browser;
+  let page;
   try {
     frontend = await preview({
       logLevel: 'silent',
@@ -48,7 +49,7 @@ async function checkBrowser() {
         : { channel: 'msedge' }),
       timeout: 15_000,
     });
-    const page = await browser.newPage({ viewport: sizes[0], reducedMotion: 'reduce', hasTouch: true });
+    page = await browser.newPage({ viewport: sizes[0], reducedMotion: 'reduce', hasTouch: true });
     await page.addInitScript(() => {
       const EventStream = window.EventSource;
       window.ingestionEvents = [];
@@ -177,7 +178,7 @@ async function checkBrowser() {
 
     phase = 'review and registry routes';
     await page.getByRole('link', { name: 'Change Reviews' }).click();
-    await page.getByRole('heading', { name: 'Version comparisons are unavailable' }).waitFor();
+    await page.getByRole('heading', { name: 'No investigations yet' }).waitFor();
     await page.getByRole('link', { name: 'Evaluation Registry' }).click();
     await page.getByRole('heading', { name: 'No evaluation suites yet' }).waitFor();
     await tenant.selectOption({ label: 'Synthetic tenant a' });
@@ -356,7 +357,122 @@ async function checkBrowser() {
     await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
     const documentViolations = await page.evaluate(async () => (await window.axe.run()).violations.map(({ id }) => id));
     assert.deepEqual(documentViolations, [], `axe rule IDs: ${documentViolations.join(', ')}`);
+
+    phase = 'create a saved investigation from the newly uploaded document';
+    await page.getByRole('button', { name: 'New investigation' }).click();
+    await page.getByLabel('Investigation title').fill('Dispatch procedure investigation');
+    const createdInvestigation = page.waitForResponse(response => response.request().method() === 'POST'
+      && /\/investigations$/.test(response.url()));
+    await page.getByRole('button', { name: 'Create investigation' }).click();
+    const investigationResponse = await createdInvestigation;
+    phase = `create investigation response HTTP ${investigationResponse.status()}`;
+    assert.equal(investigationResponse.status(), 201);
+    await page.getByRole('heading', { name: 'Dispatch procedure investigation' }).waitFor();
+    phase = 'select v1 of the uploaded guide in the saved investigation';
+    await page.getByRole('checkbox', { name: 'v1', exact: true }).check();
+    await page.getByRole('checkbox', { name: 'v2', exact: true }).uncheck();
+    await page.getByText('No listed index covers the selected versions.').waitFor();
+    const question = 'How long does the receiver have to acknowledge the sample dispatch?';
+    await page.getByLabel('Question').fill(question);
+    assert.equal(await page.getByRole('button', { name: 'Save evidence search' }).isEnabled(), false);
+    phase = 'build the selected document index through the browser and local worker';
+    await page.getByRole('button', { name: 'Build index for selected versions' }).click();
+    await page.getByText('Index ready.', { exact: true }).waitFor({ timeout: 30_000 });
+    phase = 'save a cited hybrid result and verify persistence and exact source';
+    await page.getByRole('button', { name: 'Save evidence search' }).click();
+    const citation = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Verification window' }) });
+    await citation.getByText('Allow the receiver ten minutes to acknowledge the sample dispatch.', { exact: false }).waitFor();
+    assert.equal(await citation.getByText('Browser workflow guide · v1').count(), 1);
+    const resultUrl = page.url();
+    const resultId = new URL(resultUrl).searchParams.get('result');
+    const tenantA = (await tenant.inputValue());
+    const queryApi = `${origin}/api/v1/tenants/${tenantA}/queries/${resultId}`;
+    const result = await (await page.request.get(queryApi)).json();
+    assert.equal(result.disposition, 'evidence_only');
+    assert.deepEqual(result.claims, []);
+    assert.equal(result.provenance.method, 'rrf');
+    assert.ok(result.evidence.every(hit => hit.document_version_id === result.versions[0].id));
+    await citation.getByRole('link', { name: /Open cited passage/ }).click();
+    await targetHeading.waitFor();
+    assert.equal(page.url(), passageUrl);
+    await page.goBack();
+    await page.reload();
+    await page.getByRole('heading', { name: question }).waitFor();
+    phase = 'save private feedback and reload its database-backed rating';
+    await page.getByLabel('Rating').selectOption('missing_evidence');
+    await page.getByLabel('Comment (optional)').fill('Synthetic feedback for the dispatch guide.');
+    await page.getByRole('button', { name: 'Save feedback' }).click();
+    await page.getByText('Feedback saved.').waitFor();
+    await page.reload();
+    await page.getByText('Latest rating Missing evidence').waitFor();
+
+    phase = 'select v2 of the uploaded guide in the saved investigation';
+    await page.getByRole('link', { name: 'Back to investigation' }).click();
+    await page.getByLabel('Document', { exact: true }).selectOption({ label: 'Browser workflow guide' });
+    await page.getByRole('checkbox', { name: 'v2', exact: true }).check();
+    await page.getByRole('checkbox', { name: 'v1', exact: true }).uncheck();
+    await page.getByText('No listed index covers the selected versions.').waitFor();
+    phase = 'build an index for the revised upload';
+    await page.getByRole('button', { name: 'Build index for selected versions' }).click();
+    await page.getByText('Index ready.', { exact: true }).waitFor({ timeout: 30_000 });
+    phase = 'save the revised hybrid evidence search';
+    const revisedQuestion = 'What revised procedure does the verification window specify?';
+    await page.getByLabel('Question').fill(revisedQuestion);
+    await page.getByRole('button', { name: 'Save evidence search' }).click();
+    await page.getByRole('heading', { name: revisedQuestion, exact: true }).waitFor();
+    phase = 'verify the exact revised citation and reopen the saved result';
+    await citation.getByText('Use the revised procedure.').waitFor();
+    assert.equal(await citation.getByText('Browser workflow guide · v2').count(), 1);
+    const revisedResultId = new URL(page.url()).searchParams.get('result');
+    await citation.getByRole('link', { name: /Open cited passage/ }).click();
+    await targetHeading.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('version'), secondVersion);
+    await page.goBack();
+    await page.reload();
+    await citation.getByText('Use the revised procedure.').waitFor();
+
+    phase = 'save and reopen a real before and after comparison';
+    await page.getByRole('link', { name: 'Back to investigation' }).click();
+    await page.getByRole('link', { name: question }).waitFor();
+    await page.getByRole('link', { name: 'Version comparisons' }).click();
+    await page.getByLabel('Document', { exact: true }).selectOption({ label: 'Browser workflow guide' });
+    await page.getByLabel('Before version').selectOption({ label: 'v1' });
+    await page.getByLabel('After version').selectOption({ label: 'v2' });
+    await page.getByRole('button', { name: 'Save version comparison' }).click();
+    await page.getByText('v1 → v2 · 4 section changes').waitFor();
+    const comparisonUrl = page.url();
+    const comparisonId = new URL(comparisonUrl).pathname.split('/').at(-1);
+    const changed = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'changed', exact: true }) });
+    await changed.getByText('Allow the receiver ten minutes', { exact: false }).waitFor();
+    await changed.getByText('Use the revised procedure.').waitFor();
+    await changed.getByRole('link', { name: /Open after passage/ }).click();
+    await targetHeading.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('version'), secondVersion);
+    await page.goBack();
+    await page.reload();
+    await changed.getByText('Use the revised procedure.').waitFor();
+
+    phase = 'responsive saved evidence and comparison with access boundaries';
+    const researchViolations = [];
+    for (const [url, label, content] of [[resultUrl, 'saved-evidence', question],
+      [comparisonUrl, 'version-comparison', 'Browser workflow guide']]) {
+      await page.goto(url);
+      await page.getByRole('heading', { name: content, exact: true }).waitFor();
+      for (const size of sizes) {
+        await page.setViewportSize(size);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.screenshot({ path: resolve(artifactDir, `${label}-${size.width}x${size.height}.png`), fullPage: true });
+      }
+      await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+      researchViolations.push(...await page.evaluate(async () => (await window.axe.run()).violations.map(({ id }) => id)));
+    }
+    assert.deepEqual(researchViolations, [], `axe rule IDs: ${researchViolations.join(', ')}`);
     await tenant.selectOption({ label: 'Synthetic tenant b' });
+    const tenantB = await tenant.inputValue();
+    assert.equal((await page.request.get(queryApi.replace(tenantA, tenantB))).status(), 404);
+    assert.equal((await page.request.get(
+      `${origin}/api/v1/tenants/${tenantB}/comparisons/${comparisonId}`)).status(), 404);
+    await page.getByRole('link', { name: 'Collections', exact: true }).click();
     await page.getByRole('link', { name: 'Synthetic collection b' }).click();
     await page.getByRole('button', { name: 'Synthetic document b' }).click();
     await page.getByRole('button', { name: 'Read source' }).click();
@@ -387,7 +503,8 @@ async function checkBrowser() {
     phase = 'browser report';
     await writeFile(resolve(artifactDir, 'browser.json'), JSON.stringify({
       mode: 'built_application_with_synthetic_postgresql_data', browser_version: browser.version(),
-      viewports: sizes, accessibility_violations: [...violations, ...passageViolations, ...documentViolations],
+      viewports: sizes, accessibility_violations: [...violations, ...passageViolations, ...documentViolations, ...researchViolations],
+      persisted_research: { query: resultId, revised_query: revisedResultId, comparison: comparisonId },
       checks: ['live readiness and retry', 'credential failure and real sign-in', 'literal source metadata',
         'responsive workspace', 'keyboard routing and focus', 'protected content gated during session reload',
         'tenant-scoped pending and empty states', 'browser offline list failure and live retry', 'role-aware settings', 'registry and reviews',
@@ -398,12 +515,21 @@ async function checkBrowser() {
         'source request failure and live retry to the same passage',
         'four-viewport passage layout and mobile touch navigation, filter empty state, provenance and focus return',
         'unavailable cross-version passage, same-version recovery and cross-workspace link isolation',
+        'build a real MiniLM index from the new upload, save an RRF result, and reopen its exact cited passage',
+        'index the revised upload, save and reopen a second RRF result, and inspect the exact revised passage',
+        'save private feedback and reopen the persisted rating',
+        'save and reopen a comparison of both uploads, align the changed heading, and open the revised source',
+        'saved research desktop and mobile layouts, automated accessibility and cross-tenant denial',
         'responsive source reader and viewer tenant isolation', 'unauthorized deep link and session revocation'],
     }, null, 2) + '\n');
   } catch (error) {
     const safeRuleIds = error instanceof assert.AssertionError &&
       /^axe rule IDs: [a-z0-9, -]+$/m.test(error.message.split('\n')[0]) ? error.message.split('\n')[0] : '';
-    throw new Error(`Browser verification failed during ${phase}.${safeRuleIds ? ' ' + safeRuleIds : ''}`);
+    const line = /browser\.mjs:(\d+):\d+/.exec(error.stack ?? '')?.[1];
+    if (page && phase.includes('revised')) {
+      await page.screenshot({ path: resolve(artifactDir, 'revised-journey-failure.png'), timeout: 3000 }).catch(() => {});
+    }
+    throw new Error(`Browser verification failed during ${phase}.${line ? ' Test line ' + line + '.' : ''}${safeRuleIds ? ' ' + safeRuleIds : ''}`);
   } finally {
     await browser?.close();
     await frontend?.close();

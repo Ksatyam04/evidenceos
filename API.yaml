@@ -104,8 +104,11 @@ paths:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]
     get:
       operationId: listIndexRevisions
-      parameters: [{$ref: '#/components/parameters/Cursor'}, {$ref: '#/components/parameters/Limit'}]
-      description: List ready, active and superseded hybrid revisions. The page includes the pinned embedding_model_id and chunker_revision accepted for new builds.
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {name: revision_id, in: query, schema: {type: string, format: uuid}, description: Return only this revision if it is visible in the collection.}
+      description: List ready, active and superseded hybrid revisions with their accessible source version IDs. The page includes the pinned embedding_model_id and chunker_revision accepted for new builds.
       responses:
         '200':
           description: Index page and supported build configuration
@@ -185,10 +188,12 @@ paths:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Investigation'}]
     get:
       operationId: getInvestigation
+      description: Return the saved title, collection, archive state and the 25 most recent entries of each history type.
       responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
     patch:
       operationId: updateInvestigation
       x-roles: [owner, editor]
+      description: Supply the quoted revision from the investigation ETag. A stale revision returns 412.
       parameters: [{$ref: '#/components/parameters/Csrf'}, {name: If-Match, in: header, required: true, schema: {type: string}}]
       requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, minProperties: 1, properties: {title: {type: string, minLength: 1, maxLength: 240}, archived: {type: boolean}}}}}}
       responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
@@ -199,8 +204,8 @@ paths:
       x-roles: [owner, editor]
       parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/QueryInput'}}}}
-      description: Pin index/source/model revisions. Explicit generation without a usable model returns model_unavailable; no silent downgrade.
-      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
+      description: Rank up to five excerpts and atomically persist the result and its pinned index/source/model revisions. Explicit generation returns model_unavailable.
+      responses: {'200': {$ref: '#/components/responses/CompletedResearch'}, default: {$ref: '#/components/responses/Problem'}}
   /api/v1/tenants/{tenant_id}/queries/{query_id}:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Query'}]
     get:
@@ -223,7 +228,8 @@ paths:
       x-roles: [owner, editor]
       parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ComparisonInput'}}}}
-      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Problem'}}
+      description: Compare two distinct ready versions of one document. Persist up to 200 changed sections and the full change count.
+      responses: {'200': {$ref: '#/components/responses/CompletedResearch'}, default: {$ref: '#/components/responses/Problem'}}
   /api/v1/tenants/{tenant_id}/comparisons/{comparison_id}:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {name: comparison_id, in: path, required: true, schema: {type: string, format: uuid}}]
     get:
@@ -512,6 +518,17 @@ components:
                 type:
                 - string
                 - 'null'
+    CompletedResearch:
+      description: Saved resource and completed shared job.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [resource_id, job_id, status]
+            properties:
+              resource_id: {type: string, format: uuid}
+              job_id: {type: string, format: uuid}
+              status: {const: succeeded}
     Accepted:
       description: Durable resource/job accepted atomically; follow job status or tenant SSE.
       content:
@@ -653,8 +670,8 @@ components:
         mode: {type: string, enum: [retrieval, generation]}
         document_version_ids: {type: array, minItems: 1, maxItems: 40, uniqueItems: true, items: {type: string, format: uuid}}
         retriever: {type: string, enum: [bm25, dense, rrf], default: rrf}
-        index_revision_id: {type: string, format: uuid}
-        tools_enabled: {type: boolean, default: false}
+        index_revision_id: {type: [string, 'null'], format: uuid}
+        tools_enabled: {type: boolean, default: false, description: Tool calls are unavailable in retrieval mode.}
     Citation:
       type: object
       required: [section_id, document_version_id, source_sha256, anchor, passage]

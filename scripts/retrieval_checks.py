@@ -13,6 +13,7 @@ from backend.app.index_worker import IndexWorker
 from backend.app.ingestion_worker import IngestionWorker
 from backend.app.retrieval import CONFIG, MODEL_SHA, TOKENIZER_SHA, terms
 from scripts.project import ProbeError
+from scripts.research_checks import exercise_saved_research
 from scripts.workspace_checks import TENANT_A, TENANT_B, synthetic_id, workspace_fixture
 
 
@@ -258,15 +259,38 @@ def exercise(db, store, password, origin, port):
         page = expect(viewer[0].get(collection + "/indexes"), 200)
         check([item["id"] for item in page["items"] if item["data"]["state"] == "active"] == [b["resource_id"]],
               "only_one_active_revision")
+        pinned = expect(viewer[0].get(collection + "/indexes", params={"revision_id": b["resource_id"], "limit": 1}), 200)
+        check(len(pinned["items"]) == 1 and pinned["items"][0]["id"] == b["resource_id"]
+              and set(pinned["items"][0]["data"]["document_version_ids"]) == {v1, v2}
+              and pinned["next_cursor"] is None, "exact_index_lookup_returns_only_the_requested_revision")
 
+        query_path, comparison_path, investigation_path = exercise_saved_research(
+            tenant, editor, viewer, owner, headers, expect, check, v1, v2, b["resource_id"])
+        query_job = f"{tenant}/jobs/{expect(viewer[0].get(query_path), 200)['job_id']}"
+        compare_job = f"{tenant}/jobs/{expect(viewer[0].get(comparison_path), 200)['data']['job_id']}"
+        check(db.execute("check runtime research privileges", db.runtime, store.schema, """
+          SET search_path TO :"target_schema", pg_temp;
+          SELECT has_table_privilege(current_user, 'evidence_feedback', 'SELECT')
+            OR has_table_privilege(current_user, 'evidence_query_runs', 'INSERT')
+            OR has_function_privilege(current_user, 'evidence_review_report(uuid,uuid,uuid)', 'EXECUTE');
+        """) == ["f"], "research_requires_scoped_entry_points")
         owner_sql("delete synthetic version", """
           UPDATE evidence_document_versions SET status = 'deleted' WHERE id = :'version'::uuid;
         """, version=v2)
         expect(search([v2]), 404, "not_found")
         expect(search([v1, v2]), 404, "not_found")
         expect(search([v1]), 200)
+        expect(viewer[0].get(query_path), 404, "not_found")
+        expect(viewer[0].get(comparison_path), 404, "not_found")
+        expect(viewer[0].get(query_job), 404, "not_found")
+        expect(viewer[0].get(compare_job), 404, "not_found")
+        history = expect(viewer[0].get(investigation_path), 200)["data"]
+        check(all(item["question"] is None for item in history["queries"])
+              and all(item["title"] is None for item in history["comparisons"]), "deleted_sources_redact_history")
         owner_sql("revoke synthetic viewer", """
           UPDATE memberships SET active = false WHERE (tenant_id, user_id) = (:'tenant'::uuid, md5('user-viewer')::uuid);
         """)
         expect(search([v1], revision=a["resource_id"]), 404, "not_found")
         expect(viewer[0].get(collection + "/indexes"), 404, "not_found")
+        expect(viewer[0].get(investigation_path), 404, "not_found")
+        print("E07 saved retrieval, comparison, feedback, replay, deleted-source and revoked-role checks passed.")

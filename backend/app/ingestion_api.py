@@ -64,7 +64,7 @@ def scoped_query(request, tenant, session, sql, **values):
         """, tenant=tenant, session=digest(session), **values)
 
 
-def editor_request(request, tenant):
+def editor_request(request, tenant, *, idempotent=True):
     origin = csrf_context(request, mutation=True)
     session, identity = require_session(request)
     member = next((m for m in identity["memberships"] if m["tenant_id"] == str(tenant)), None)
@@ -75,6 +75,8 @@ def editor_request(request, tenant):
     csrf = token(request.headers.get("x-csrf-token"))
     if not csrf or not hmac.compare_digest(csrf, signed_value(session, "csrf:" + origin)):
         raise WorkspaceError(403, "csrf_failed", "Refresh the session and try again.")
+    if not idempotent:
+        return {"session": digest(session), "csrf": digest(csrf), "tenant": tenant}
     key = request.headers.get("idempotency-key", "")
     if not re.fullmatch(r"[!-~]{8,128}", key):
         raise WorkspaceError(422, "invalid_idempotency_key", "Supply an 8 to 128 character request key.")
@@ -292,7 +294,8 @@ def job(request: Request, tenant_id: UUID, job_id: UUID):
       SELECT coalesce((SELECT evidence_ingestion_job(j) FROM job_runs j
         JOIN evidence_ingestions i ON (i.tenant_id, i.job_id) = (j.tenant_id, j.id)
         {SCOPED_SOURCE} WHERE (j.tenant_id, j.id) = (:'tenant'::uuid, :'job'::uuid)
-          AND {VISIBLE_SOURCE}), evidence_index_job(:'tenant'::uuid, :'job'::uuid), 'null'::jsonb);
+          AND {VISIBLE_SOURCE}), evidence_index_job(:'tenant'::uuid, :'job'::uuid),
+          evidence_saved_research_job(:'session', :'tenant'::uuid, :'job'::uuid), 'null'::jsonb);
     """, job=job_id)
     if row is None:
         reject("not_found")

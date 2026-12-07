@@ -198,9 +198,13 @@ export function eventUrl(tenant: string) {
   return prefix + tenantPath(tenant) + '/events';
 }
 
-async function workspaceMutation(path: string, key: string, body?: FormData) {
+async function workspaceMutation(path: string, key: string, body?: FormData | Record<string, unknown>) {
   const headers = await csrfHeaders();
   headers.set('Idempotency-Key', key);
+  if (body && !(body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+    return request(path, { method: 'POST', headers, body: JSON.stringify(body) }, 42_000);
+  }
   return request(path, { method: 'POST', headers, body }, 42_000);
 }
 
@@ -217,4 +221,82 @@ export async function sendUpload(tenant: string, collection: string, document: s
 
 export async function cancelIngestion(tenant: string, job: string, key: string) {
   await workspaceMutation(`${tenantPath(tenant)}/jobs/${job}/cancel`, key);
+}
+
+type SavedItem = { id: string; created_at: string };
+export type Investigation = {
+  id: string; title: string; collection_id: string; archived: boolean;
+  queries: (SavedItem & { question: string | null })[];
+  comparisons: (SavedItem & { title: string | null })[];
+};
+export type SourceVersion = {
+  id: string; document_id: string; title: string; label: string; source_sha256: string; parser_revision: string;
+};
+type Passage = { section_id: string; anchor: string; heading: string };
+type Hit = Passage & { document_version_id: string; document_id: string; title: string; label: string;
+  source_sha256: string; passage: string; chunk_id: string };
+export type SavedQuery = {
+  id: string; investigation_id: string; collection_id: string; archived: boolean; question: string;
+  versions: SourceVersion[]; evidence: Hit[]; my_feedback: { rating: string } | null;
+  provenance: { index_revision_id: string; manifest_sha256: string; method: string;
+    model: { revision: string; tokenizer_revision: string } };
+};
+type ReviewPassage = Passage & { excerpt: string; excerpt_truncated: boolean };
+export type Comparison = {
+  id: string; investigation_id: string; collection_id: string; revision: string; change_count: number;
+  from_version: SourceVersion; to_version: SourceVersion;
+  changes: { kind: 'added' | 'removed' | 'changed'; before: ReviewPassage | null; after: ReviewPassage | null }[];
+};
+type IndexList = {
+  embedding_model_id: string; chunker_revision: string;
+  items: { id: string; state: string; document_version_ids: string[] }[];
+};
+
+export async function readInvestigation(tenant: string, identifier: string, signal: AbortSignal) {
+  if (!id(identifier)) throw new ApiError(404, 'not_found');
+  return record<Investigation>(await request(`${tenantPath(tenant)}/investigations/${identifier}`, { signal }),
+    tenant, 'investigation', identifier);
+}
+
+export async function readSavedQuery(tenant: string, identifier: string, signal: AbortSignal) {
+  if (!id(identifier)) throw new ApiError(404, 'not_found');
+  const value = object(await request(`${tenantPath(tenant)}/queries/${identifier}`, { signal }));
+  if (value.tenant_id !== tenant || value.id !== identifier || value.disposition !== 'evidence_only') {
+    throw new ApiError(0, 'unexpected_response');
+  }
+  return value as unknown as SavedQuery;
+}
+
+export async function readComparison(tenant: string, identifier: string, signal: AbortSignal) {
+  if (!id(identifier)) throw new ApiError(404, 'not_found');
+  return record<Comparison>(await request(`${tenantPath(tenant)}/comparisons/${identifier}`, { signal }),
+    tenant, 'comparison', identifier);
+}
+
+export async function readIndexes(tenant: string, collection: string, signal: AbortSignal,
+                                  revision?: string): Promise<IndexList> {
+  const params = new URLSearchParams({ limit: '100' });
+  if (revision) params.set('revision_id', revision);
+  const value = object(await request(`${tenantPath(tenant)}/collections/${collection}/indexes?${params}`, { signal }));
+  if (!Array.isArray(value.items) || !id(value.embedding_model_id) || typeof value.chunker_revision !== 'string') {
+    throw new ApiError(0, 'unexpected_response');
+  }
+  return {
+    embedding_model_id: value.embedding_model_id,
+    chunker_revision: value.chunker_revision,
+    items: value.items.map(item => record<IndexList['items'][number]>(item, tenant, 'index')),
+  };
+}
+
+export async function readIndexJob(tenant: string, job: string, signal: AbortSignal) {
+  const result = object(await request(`${tenantPath(tenant)}/jobs/${job}`, { signal }));
+  if (result.id !== job || typeof result.status !== 'string') throw new ApiError(0, 'unexpected_response');
+  return { status: result.status, error: result.error_code };
+}
+
+export async function sendResearch(tenant: string, path: string, key: string, body: Record<string, unknown>) {
+  const result = object(await workspaceMutation(tenantPath(tenant) + path, key, body));
+  const identifier = result.resource_id ?? result.id;
+  if (!id(identifier)) throw new ApiError(0, 'unexpected_response');
+  return { id: identifier, job: id(result.job_id) ? result.job_id : null };
 }

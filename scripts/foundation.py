@@ -37,14 +37,18 @@ def fixture_worker(directory=DEFAULT_FIXTURES):
 
 
 def worker():
-    from backend.app.index_worker import IndexWorker
-    from backend.app.ingestion_worker import IngestionWorker
     from scripts.database import local_worker_key
 
     runtime_database()
     print("Processing EvidenceOS ingestion and index jobs. Press Ctrl+C to stop.", flush=True)
-    key = local_worker_key()
-    ingestion, indexing = IngestionWorker("public", key), IndexWorker("public", key)
+    process_jobs("public", local_worker_key())
+
+
+def process_jobs(schema, key):
+    from backend.app.index_worker import IndexWorker
+    from backend.app.ingestion_worker import IngestionWorker
+
+    ingestion, indexing = IngestionWorker(schema, key), IndexWorker(schema, key)
     while True:
         ingested = ingestion.run_once()
         indexed = indexing.run_once()
@@ -107,15 +111,15 @@ def live_api(**workspace_options):
 def live_ingestion_worker(db, schema):
     key = token_urlsafe(32)
     db.provision_ingestion_worker(schema, key)
-    command = ("import os, sys; from backend.app.ingestion_worker import IngestionWorker; "
-               "IngestionWorker(sys.argv[1], os.environ.pop('EVIDENCEOS_TEST_WORKER_KEY')).run()")
+    command = ("import os, sys; from scripts.foundation import process_jobs; "
+               "process_jobs(sys.argv[1], os.environ.pop('EVIDENCEOS_TEST_WORKER_KEY'))")
     with subprocess.Popen([sys.executable, "-c", command, schema], cwd=ROOT,
                           env=dict(os.environ, EVIDENCEOS_TEST_WORKER_KEY=key),
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as child:
         try:
             yield
             if child.poll() is not None:
-                raise ProbeError("verification ingestion worker exited")
+                raise ProbeError("verification worker exited")
         finally:
             if child.poll() is None:
                 child.terminate()
@@ -272,7 +276,11 @@ def verify():
                                EVIDENCEOS_TEST_ORIGIN=origin, EVIDENCEOS_TEST_PASSWORD=password,
                                EVIDENCEOS_BROWSER_ARTIFACT_DIR=str(directory),
                                TMP=temp, TEMP=temp, TMPDIR=temp)
-                    run_check(checks, "browser", browser_command, [npm, "run", "test:browser"], env=env)
+                    run_check(checks, "browser", browser_command, [npm, "run", "test:browser"], env=env, timeout=180)
+                    if checks[-1]["exit_code"] == 0:
+                        from scripts.research_checks import verify_browser_persistence
+
+                        verify_browser_persistence(db, store.schema, directory / "browser.json")
         except ImportError:
             record_unavailable(checks, "browser", browser_command, "API Python dependencies unavailable")
         except ProbeError as exc:
@@ -281,7 +289,7 @@ def verify():
     manifest = directory / "manifest.json"
     passed = all(check["exit_code"] == 0 for check in checks)
     fixtures.write_json(manifest, {
-        "scope": "Foundation, PostgreSQL authorization, workspace navigation, E05 ingestion, E06 retrieval and E14 passage inspection",
+        "scope": "Foundation, PostgreSQL authorization, workspace navigation, ingestion, retrieval, saved research and passage inspection",
         "mode": FIXTURE_MODE,
         "retrieval_model_verified": any(check["name"] == "smoke" and check["exit_code"] == 0 for check in checks),
         "started_at": started,

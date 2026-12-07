@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import {
   BrowserRouter, MemoryRouter, Navigate, NavLink, Route, Routes,
-  useLocation, useNavigate, useParams,
+  useLocation, useNavigate, useParams, useSearchParams,
 } from 'react-router';
 import { Connection, useConnection } from './Connection';
 import { CollectionDocuments } from './Documents';
+import { ComparisonScreen, CreateInvestigation, InvestigationScreen, SavedResult } from './Research';
 import { ApiError, readPage, readSession, signIn, signOut, type Identity, type Membership, type ResourceKind } from './api';
 
 const sections = [
@@ -19,7 +20,8 @@ type Section = typeof sections[number][0];
 
 const lists = {
   collections: { kind: 'collection', description: 'Find the source collections available to this workspace.', empty: 'No collections yet' },
-  investigations: { kind: 'investigation', description: 'Browse saved investigation titles in this workspace.', empty: 'No investigations yet' },
+  investigations: { kind: 'investigation', description: 'Open an investigation to search its sources and review saved evidence.', empty: 'No investigations yet' },
+  'change-reviews': { kind: 'investigation', description: 'Open an investigation to compare versions and revisit its reports.', empty: 'No investigations yet' },
   'evaluation-registry': { kind: 'evaluation_suite', description: 'Browse suite metadata. Review and final evaluation have separate authorization gates.', empty: 'No evaluation suites yet' },
 } satisfies Record<string, { kind: ResourceKind; description: string; empty: string }>;
 
@@ -108,8 +110,8 @@ function SignIn({ onSignIn, announcement }: { onSignIn: (identity: Identity) => 
   );
 }
 
-function ResourceList({ tenant, kind, description, empty, onUnauthorized }: {
-  tenant: string; kind: ResourceKind; description: string; empty: string; onUnauthorized: () => void;
+function ResourceList({ tenant, kind, description, empty, onUnauthorized, compare }: {
+  tenant: string; kind: ResourceKind; description: string; empty: string; onUnauthorized: () => void; compare?: boolean;
 }) {
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const cursor = cursors[cursors.length - 1];
@@ -141,7 +143,9 @@ function ResourceList({ tenant, kind, description, empty, onUnauthorized }: {
               <li key={item.id}>
                 <h2>{kind === 'collection'
                   ? <NavLink to={`${tenantPath(tenant)}/${item.id}`}>{item.name}</NavLink>
-                  : item.name}</h2>
+                  : kind === 'investigation'
+                    ? <NavLink to={`${tenantPath(tenant, 'investigations')}/${item.id}${compare ? '?mode=compare' : ''}`}>{item.name}</NavLink>
+                    : item.name}</h2>
                 {item.description && <p>{item.description}</p>}
                 {item.status && <p>{item.status}</p>}
               </li>
@@ -172,11 +176,9 @@ function WorkspaceSection({ membership, section, onUnauthorized }: {
   return (
     <>
       <Heading>{title}</Heading>
-      {list && <ResourceList key={section} tenant={membership.tenant_id} {...list} onUnauthorized={onUnauthorized} />}
-      {section === 'change-reviews' && <section className="panel">
-        <h2>Version comparisons are unavailable</h2>
-        <p>Change reviews will open here once version comparison is available.</p>
-      </section>}
+      {(section === 'investigations' || section === 'change-reviews') && <CreateInvestigation key={section} member={membership} />}
+      {list && <ResourceList key={section} tenant={membership.tenant_id} {...list}
+        compare={section === 'change-reviews'} onUnauthorized={onUnauthorized} />}
       {section === 'settings' && <section className="panel">
         <h2>Workspace access</h2>
         <dl><dt>Workspace</dt><dd>{membership.tenant_name}</dd>
@@ -192,10 +194,13 @@ function WorkspaceSection({ membership, section, onUnauthorized }: {
 function Workspace({ identity, onUnauthorized }: { identity: Identity; onUnauthorized: () => void }) {
   const { tenant, section, collection } = useParams();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const result = params.get('result');
+  const selected = params.get('document') ?? undefined;
   const active = identity.memberships.find((member) => member.tenant_id === tenant);
   const activeSection = sections.find(([path]) => path === section)?.[0];
 
-  if (!active || !activeSection || (collection && activeSection !== 'collections')) {
+  if (!active || !activeSection || (collection && !['collections', 'investigations', 'change-reviews'].includes(activeSection))) {
     return (
       <>
         <Heading>Workspace unavailable</Heading>
@@ -230,7 +235,14 @@ function Workspace({ identity, onUnauthorized }: { identity: Identity; onUnautho
               <NavLink to={tenantPath(active.tenant_id)}>All collections</NavLink>
               <CollectionDocuments key={collection} tenant={active.tenant_id} collection={collection}
                 canWrite={active.role !== 'viewer'} onUnauthorized={onUnauthorized} />
+              <CreateInvestigation key={collection} member={active} collection={collection} document={selected} />
             </>
+            : activeSection === 'investigations' && collection
+              ? <><Heading>Investigation</Heading><InvestigationScreen key={collection} member={active} identifier={collection} /></>
+            : activeSection === 'investigations' && result
+              ? <><Heading>Saved evidence</Heading><SavedResult key={result} member={active} identifier={result} /></>
+            : activeSection === 'change-reviews' && collection
+              ? <><Heading>Version comparison</Heading><ComparisonScreen key={collection} tenant={active.tenant_id} identifier={collection} /></>
             : <WorkspaceSection membership={active} section={activeSection} onUnauthorized={onUnauthorized} />}
         </TenantScope>
       </div>
