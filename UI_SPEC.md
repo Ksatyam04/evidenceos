@@ -11,7 +11,7 @@ Use a responsive React/TypeScript application with tenant selector and navigatio
 | Investigation | Saved title/history, scope chips, question composer, live retrieval/generation phases, cited answer, evidence drawer and feedback. |
 | Change review | Select explicit old/new versions, inspect aligned section changes, generated implications and supporting passages; prepare a draft note. |
 | Draft confirmation | Display complete immutable proposal, citations, scope, expiration and exact-content identity; require explicit editor confirmation. |
-| Evaluation registry | Show frozen dataset/config hashes, split counts, reviewer status, model provenance, real-versus-fixture mode and results. |
+| Evaluation registry | Import drafts, show split counts and review status, inspect source passages and approve or reject exact item revisions. Owners freeze the dataset manifest. Configuration hashes, model provenance and results belong to evaluation execution. |
 | Settings | Owner-controlled source policy/model activation, membership and measured local hardware report; no subscription sales flow. |
 
 ## Upload and job states

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException
 
 from scripts.project import ProbeError, runtime_database
+from backend.app.evaluation import router as evaluation
 from backend.app.ingestion_api import install_ingestion
 from backend.app.investigations import router as investigations
 from backend.app.retrieval_api import install_retrieval
@@ -109,6 +110,7 @@ def create_app(**workspace_options):
     install_ingestion(api)
     install_retrieval(api)
     api.include_router(investigations)
+    api.include_router(evaluation)
     return api
 
 

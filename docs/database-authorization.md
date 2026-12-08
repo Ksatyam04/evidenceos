@@ -6,9 +6,9 @@ Use the configured native `psql` and the existing PostgreSQL 17 service at `127.
 
 | Command | Scope |
 | --- | --- |
-| `python -m scripts.project migrate` | Applies [0003](../migrations/0003_tenant_authorization.sql), [0004](../migrations/0004_workspace_sessions.sql) and [0005](../migrations/0005_document_ingestion.sql) to the verified shared and domain baseline in `evidenceos_dev.public`. Each migration and its SHA-256 ledger entry commit together. A repeat checks the recorded checksum and reports `already-applied`. |
+| `python -m scripts.project migrate` | Applies [0003 through 0008](../migrations) to the verified shared and domain baseline in `evidenceos_dev.public`. Each migration and its SHA-256 ledger entry commit together. A repeat checks the recorded checksum and reports `already-applied`. |
 | `python -m scripts.project test-migrations` | Creates a randomly named schema, applies [shared core](../shared/core.sql) then [domain DDL](../schema.sql), seeds synthetic records and applies 0003. It opens a fresh connection with the actual runtime login for the assertions. It removes the test schema on exit. |
-| `python -m scripts.project smoke` | Runs baseline role tests, HTTP authentication and separately isolated native ingestion checks through migration 0005. |
+| `python -m scripts.project smoke` | Runs baseline role tests, HTTP authentication and isolated ingestion, retrieval, research and registry checks through migration 0008. |
 
 The configured migration login has database-level `CREATE` for schemas. The scratch schema has its own tables, sequences, functions and fixture rows. Each test connection uses an explicit search path containing the scratch schema and PostgreSQL's system schemas. The test creates no roles, uses no development tables and needs no database creation privilege. The migration runner passes credentials through the child process environment and reports curated errors.
 
@@ -29,6 +29,8 @@ Raw identity tables, model activation, note proposals, evaluation item contents 
 Migration 0004 adds narrowly granted identity functions for issuing and consuming a pre-auth challenge, reading a current session, and revoking it. The runtime role cannot read password verifiers or issue a session without the credential proof and a current challenge. Workspace grants add investigation titles and suite metadata behind the existing tenant and membership policies; evaluation items and review records stay outside those grants.
 
 Migration 0005 adds the private quarantine table and a composite tenant binding from the shared job to the domain version. The runtime role can call the upload and cancellation functions, which recheck the session, CSRF hash and active owner or editor membership inside the mutation. It has no direct grants for raw upload bytes, key material or job updates. The local worker uses the runtime login and the private key provisioned by `migrate` in `.cache/ingestion-worker.key`. PostgreSQL stores the SHA-256 digest and requires the key on each worker call. The narrowly granted functions restrict processing to jobs whose requester and source remain eligible. The migration command reuses the local key on repeat runs and rejects a mismatch with the enrolled digest. Keep a private copy of the key with local operations configuration. See the [ingestion architecture](architecture.md#e05-durable-ingestion).
+
+Migration 0008 grants the runtime login the evaluation entry points for authorized reads and mutations. Direct access to item labels, review records, family mappings, manifest previews at the SQL helper level and freeze state updates remains withheld. The smoke test uses the runtime login to check those grants independently of HTTP.
 
 ## Verification coverage
 

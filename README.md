@@ -35,7 +35,7 @@ In a ready source, use **Previous passage**, **Next passage** or **Browse passag
 
 ## Migrate and verify
 
-The migration runner applies versioned authorization, session, ingestion, retrieval and saved research changes to the existing baseline. It provisions a local worker key in the ignored `.cache/ingestion-worker.key`. Keep the key private and retain it across restarts. The worker uses the existing runtime login and the key to claim and transition jobs. Smoke uses disposable schemas and independently generated worker keys on the same PostgreSQL service. See the [database authorization runbook](docs/database-authorization.md).
+The migration runner applies versioned authorization, session, ingestion, retrieval, saved research and evaluation registry changes to the existing baseline. It provisions a local worker key in the ignored `.cache/ingestion-worker.key`. Keep the key private and retain it across restarts. The worker uses the existing runtime login and the key to claim and transition jobs. Smoke uses disposable schemas and independently generated worker keys on the same PostgreSQL service. See the [database authorization runbook](docs/database-authorization.md).
 
 | Command | What it checks or runs |
 | --- | --- |
@@ -44,10 +44,10 @@ The migration runner applies versioned authorization, session, ingestion, retrie
 | `python -m scripts.project worker` | Processes PostgreSQL document ingestion and hybrid index builds continuously. Apply migrations before startup. |
 | `python -m scripts.project fixture-worker` | Processes the standalone synthetic job staged by `seed` and writes `.cache/foundation/report.json`. |
 | `python -m scripts.project test` | Backend tests for the upload parser, foundation fixtures, API contracts and CLI dependency failures. |
-| `python -m scripts.project smoke` | Checks native PostgreSQL migrations, roles, sessions, ingestion, all three retrieval methods with real local MiniLM, saved research, feedback, replay and source revocation. |
+| `python -m scripts.project smoke` | Checks native PostgreSQL migrations, roles, sessions, ingestion, all three retrieval methods with real local MiniLM, saved research, feedback, source revocation and evaluation registry freeze and sealing. |
 | `npm test` | Isolated React component fixtures with mocked HTTP for connection, session and guarded route states. |
 | `npm run build` | Strict TypeScript checks and a Vite build in `frontend/dist`. |
-| `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in an installed Chromium browser with the real API, worker and a disposable PostgreSQL schema. Covers two uploads, a saved hybrid result per version, private feedback, comparison, exact passage links, reload and workspace isolation. Verifies the resulting database rows and saves private screenshots under `.cache/verification`. |
+| `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in an installed Chromium browser with the real API, worker and a disposable PostgreSQL schema. Covers uploads, saved hybrid results, feedback, comparison, passage links, evaluation draft review and workspace isolation. Saves private verification artifacts under `.cache/verification`. |
 
 Commands that require a service or dependency exit nonzero when it is unavailable. `verify` records failures and uses isolated HTTP ports. The fixture worker and migration tests use checked-in synthetic inputs. The readiness probe reads catalog metadata using the configured runtime role.
 
@@ -59,7 +59,13 @@ Enter a question, select hybrid, keyword or semantic retrieval, and choose **Sav
 
 Choose **Version comparisons** in an investigation or open it through **Change Reviews**. Select before and after versions of the same document and save the report. Review side-by-side excerpts and open the original passages for context. The report records added, removed and changed sections by stable anchor or unique matching heading.
 
-Saved searches provide ranked source evidence and a clear empty state for zero matches. Generation, controlled tools, draft confirmation and evaluation execution are later milestones. Human review and the one-time holdout follow the [evaluation contract](ML_EVALUATION.md).
+Saved searches provide ranked source evidence and a clear empty state for zero matches. Generation, controlled tools, draft confirmation and evaluation execution are later milestones.
+
+## Review evaluation candidates
+
+Open **Evaluation Registry** to import a suite draft, inspect its exact passages in the source reader and approve or reject each revision as an owner or editor. Editing a question requires a new review. Owners can freeze a fully approved suite after confirming its manifest digest and recording an exposure disclosure. Final question text and labels are sealed in the registry after freeze. Evaluation execution and the one-time holdout reservation remain later milestones.
+
+The original Rivermark synthetic manual and 60 candidates are ready to import from [the candidate fixture](data/fixtures/evaluation/candidates.json). They have a proposed 40 development and 20 final split and await human review. See the [registry runbook](docs/evaluation-registry.md) for binding the candidates to uploaded versions and preserving holdout eligibility.
 
 ## Check upload parsing offline
 

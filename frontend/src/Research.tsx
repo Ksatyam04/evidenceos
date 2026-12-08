@@ -306,8 +306,10 @@ function ComparisonComposer({ tenant, investigation, versions }: {
   </form>;
 }
 
-function passagePath(tenant: string, collection: string, document: string, version: string, section: string) {
-  return `${workspace(tenant)}/collections/${collection}?` + new URLSearchParams({ document, version, passage: section });
+export function passagePath(tenant: string, collection: string, document: string, version: string, section?: string) {
+  const params = new URLSearchParams({ document, version });
+  if (section) params.set('passage', section);
+  return `${workspace(tenant)}/collections/${collection}?${params}`;
 }
 
 const ratings = [['supported', 'Supported'], ['unsupported', 'Unsupported'], ['wrong_version', 'Wrong version'],

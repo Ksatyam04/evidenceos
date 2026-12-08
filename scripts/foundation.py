@@ -146,6 +146,7 @@ def check_health(port, endpoint):
 
 def smoke():
     from scripts.database import Database, test_migrations
+    from scripts.evaluation_checks import test_evaluation_registry
     from scripts.ingestion_checks import test_ingestion
     from scripts.retrieval_checks import test_retrieval
     from scripts.workspace_checks import check_workspace_http, workspace_fixture
@@ -174,6 +175,7 @@ def smoke():
     print("E03 HTTP session, CSRF and workspace authorization passed. Disposable schema removed.")
     test_ingestion()
     test_retrieval()
+    test_evaluation_registry()
 
 
 def test():
@@ -289,7 +291,7 @@ def verify():
     manifest = directory / "manifest.json"
     passed = all(check["exit_code"] == 0 for check in checks)
     fixtures.write_json(manifest, {
-        "scope": "Foundation, PostgreSQL authorization, workspace navigation, ingestion, retrieval, saved research and passage inspection",
+        "scope": "Foundation, PostgreSQL authorization, workspace navigation, ingestion, retrieval, saved research, passage inspection and evaluation registry",
         "mode": FIXTURE_MODE,
         "retrieval_model_verified": any(check["name"] == "smoke" and check["exit_code"] == 0 for check in checks),
         "started_at": started,

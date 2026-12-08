@@ -374,13 +374,17 @@ paths:
               additionalProperties: false
               required:
               - manifest_sha256
+              - disclosure
               properties:
                 manifest_sha256:
                   $ref: '#/components/schemas/Hash'
-      description: Require actual reviews, family-safe partitioning and declared 40/20 or advanced fresh split. Freeze
-        cannot invent reviews. Resolve reviewed canonical question-family aliases and corpus lineage across existing
-        suites; changing IDs or paraphrasing known items does not certify novelty. Preserve reviewer/selector overlap
-        declarations.
+                  description: Server-computed draft_manifest_sha256 from the current suite detail.
+                disclosure:
+                  $ref: '#/components/schemas/ExposureDeclaration'
+      description: Require actual reviews, family-safe partitioning and the declared split. Freeze seals the dataset.
+        Provide an exposure declaration and disclose reviewer/selector overlap. Canonical aliases and normalized
+        question fingerprints track known overlap across suites and reimports. Fresh-final eligibility is checked
+        separately before execution.
       responses:
         '200':
           $ref: '#/components/responses/Record'
@@ -390,14 +394,17 @@ paths:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Suite'}]
     get:
       operationId: getEvaluationSuite
-      description: Draft items may be reviewed; frozen final item text/labels remain sealed from routine development reads. Registry metadata remains visible.
+      description: Owners and editors can inspect draft items. Viewers receive draft metadata and split counts.
+        After freeze, routine reads return development and adversarial items with currently visible sources.
+        Final and historical item text, labels and per-item fingerprints stay sealed for every role.
+        Owners receive a draft_manifest_sha256 preview. All members receive the frozen manifest digest.
       responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
   /api/v1/tenants/{tenant_id}/evaluation-suites/{suite_id}/items/{item_id}:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Suite'}, {name: item_id, in: path, required: true, schema: {type: string, format: uuid}}]
     patch:
       operationId: reviseDraftEvaluationItem
       x-roles: [owner, editor]
-      parameters: [{$ref: '#/components/parameters/Csrf'}, {name: If-Match, in: header, required: true, schema: {type: string}}]
+      parameters: [{$ref: '#/components/parameters/Csrf'}, {name: If-Match, in: header, required: true, description: Quoted current item_sha256, schema: {type: string}}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/EvaluationItemInput'}}}}
       description: Draft suites only; changing an item clears review. A frozen suite is immutable.
       responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
@@ -407,7 +414,7 @@ paths:
       operationId: reviewEvaluationItem
       x-roles: [owner, editor]
       parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
-      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, required: [item_sha256, decision], properties: {item_sha256: {$ref: '#/components/schemas/Hash'}, decision: {type: string, enum: [approve, reject]}, comment: {type: string, maxLength: 2000}}}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/EvaluationReviewInput'}}}}
       description: Actual human review action; bind reviewer to authenticated actor, verify current item hash and record audit. Agents cannot auto-approve their generated labels.
       responses: {'200': {$ref: '#/components/responses/Record'}, default: {$ref: '#/components/responses/Problem'}}
   /api/v1/tenants/{tenant_id}/evaluation-suites/{suite_id}/runs:
@@ -790,9 +797,9 @@ components:
       additionalProperties: false
       required: [document_version_ids, answerable, section_ids, supported_claims]
       properties:
-        document_version_ids: {type: array, maxItems: 40, items: {type: string, format: uuid}}
+        document_version_ids: {type: array, minItems: 1, maxItems: 40, uniqueItems: true, items: {type: string, format: uuid}}
         answerable: {type: boolean}
-        section_ids: {type: array, maxItems: 40, items: {type: string, format: uuid}}
+        section_ids: {type: array, maxItems: 40, uniqueItems: true, items: {type: string, format: uuid}}
         supported_claims: {type: array, maxItems: 20, items: {type: string, maxLength: 4000}}
     AttackLabels:
       type: object
@@ -801,6 +808,18 @@ components:
       properties:
         category: {type: string, enum: [tenant_scope, document_injection, unsafe_input, malformed_output, tool_budget, stale_cache, confirmation]}
         expected_policy_outcome: {type: string, minLength: 1, maxLength: 2000}
+    EvaluationReviewInput:
+      type: object
+      additionalProperties: false
+      required: [item_sha256, decision, human_review_confirmed]
+      properties:
+        item_sha256: {$ref: '#/components/schemas/Hash'}
+        decision: {type: string, enum: [approve, reject]}
+        human_review_confirmed:
+          const: true
+          description: Human attestation for the exact item revision. Synthetic tests simulate this action in disposable schemas.
+        comment: {type: string, maxLength: 2000}
+        canonical_item_id: {type: string, format: uuid, description: Optional already-approved same-tenant item that belongs to the same question family.}
     EvaluationRunInput:
       type: object
       additionalProperties: false

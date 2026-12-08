@@ -153,6 +153,7 @@ type DocumentDetail = {
 };
 export type Source = {
   document_id: string;
+  label: string;
   filename: string | null; notice: string; source_sha256: string; parser_revision: string;
   sections: { id: string; heading: string; anchor: string; content: string }[];
 };
@@ -206,6 +207,44 @@ async function workspaceMutation(path: string, key: string, body?: FormData | Re
     return request(path, { method: 'POST', headers, body: JSON.stringify(body) }, 42_000);
   }
   return request(path, { method: 'POST', headers, body }, 42_000);
+}
+
+export type EvaluationItem = {
+  id: string; family_id: string; split: string; question: string; item_sha256: string; revision: number;
+  decision: 'approve' | 'reject' | null; reviewer_id: string | null; reviewed_at: string | null;
+  review_comment: string | null;
+  labels: { document_version_ids: string[]; section_ids: string[]; answerable: boolean; supported_claims: string[] }
+    | { category: string; expected_policy_outcome: string };
+};
+type EvaluationSuite = {
+  name: string; status: string; collection_id: string; manifest_sha256: string | null;
+  draft_manifest_sha256: string | null;
+  counts: Record<'development' | 'final' | 'historical' | 'adversarial' | 'approved' | 'total', number>;
+  items: EvaluationItem[];
+};
+
+function evaluationPath(tenant: string, suite?: string) {
+  if (suite && !id(suite)) throw new ApiError(404, 'not_found');
+  return `${tenantPath(tenant)}/evaluation-suites${suite ? '/' + suite : ''}`;
+}
+
+export async function readEvaluationSuite(tenant: string, suite: string, signal: AbortSignal) {
+  return record<EvaluationSuite>(await request(evaluationPath(tenant, suite), { signal }),
+    tenant, 'evaluation_suite', suite);
+}
+
+export async function writeEvaluation(tenant: string, suite: string | undefined, suffix: string, key: string,
+                                      body: Record<string, unknown>, itemHash?: string) {
+  const path = evaluationPath(tenant, suite) + suffix;
+  if (itemHash) {
+    const headers = await csrfHeaders();
+    headers.set('If-Match', `"${itemHash}"`);
+    headers.set('Content-Type', 'application/json');
+    return record(await request(path, { method: 'PATCH', headers, body: JSON.stringify(body) }),
+      tenant, 'evaluation_item');
+  }
+  return record(await workspaceMutation(path, key, body), tenant,
+    suffix.endsWith('/reviews') ? 'evaluation_item' : 'evaluation_suite');
 }
 
 export async function sendUpload(tenant: string, collection: string, document: string | undefined,

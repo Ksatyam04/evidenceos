@@ -6,6 +6,7 @@ import {
 } from 'react-router';
 import { Connection, useConnection } from './Connection';
 import { CollectionDocuments } from './Documents';
+import { CreateEvaluationDraft, EvaluationScreen } from './Evaluation';
 import { ComparisonScreen, CreateInvestigation, InvestigationScreen, SavedResult } from './Research';
 import { ApiError, readPage, readSession, signIn, signOut, type Identity, type Membership, type ResourceKind } from './api';
 
@@ -22,7 +23,7 @@ const lists = {
   collections: { kind: 'collection', description: 'Find the source collections available to this workspace.', empty: 'No collections yet' },
   investigations: { kind: 'investigation', description: 'Open an investigation to search its sources and review saved evidence.', empty: 'No investigations yet' },
   'change-reviews': { kind: 'investigation', description: 'Open an investigation to compare versions and revisit its reports.', empty: 'No investigations yet' },
-  'evaluation-registry': { kind: 'evaluation_suite', description: 'Browse suite metadata. Review and final evaluation have separate authorization gates.', empty: 'No evaluation suites yet' },
+  'evaluation-registry': { kind: 'evaluation_suite', description: 'Review source evidence and freeze an approved suite.', empty: 'No evaluation suites yet' },
 } satisfies Record<string, { kind: ResourceKind; description: string; empty: string }>;
 
 function createQueryClient() {
@@ -145,7 +146,7 @@ function ResourceList({ tenant, kind, description, empty, onUnauthorized, compar
                   ? <NavLink to={`${tenantPath(tenant)}/${item.id}`}>{item.name}</NavLink>
                   : kind === 'investigation'
                     ? <NavLink to={`${tenantPath(tenant, 'investigations')}/${item.id}${compare ? '?mode=compare' : ''}`}>{item.name}</NavLink>
-                    : item.name}</h2>
+                    : <NavLink to={`${tenantPath(tenant, 'evaluation-registry')}/${item.id}`}>{item.name}</NavLink>}</h2>
                 {item.description && <p>{item.description}</p>}
                 {item.status && <p>{item.status}</p>}
               </li>
@@ -177,6 +178,7 @@ function WorkspaceSection({ membership, section, onUnauthorized }: {
     <>
       <Heading>{title}</Heading>
       {(section === 'investigations' || section === 'change-reviews') && <CreateInvestigation key={section} member={membership} />}
+      {section === 'evaluation-registry' && membership.role !== 'viewer' && <CreateEvaluationDraft tenant={membership.tenant_id} />}
       {list && <ResourceList key={section} tenant={membership.tenant_id} {...list}
         compare={section === 'change-reviews'} onUnauthorized={onUnauthorized} />}
       {section === 'settings' && <section className="panel">
@@ -200,7 +202,7 @@ function Workspace({ identity, onUnauthorized }: { identity: Identity; onUnautho
   const active = identity.memberships.find((member) => member.tenant_id === tenant);
   const activeSection = sections.find(([path]) => path === section)?.[0];
 
-  if (!active || !activeSection || (collection && !['collections', 'investigations', 'change-reviews'].includes(activeSection))) {
+  if (!active || !activeSection || (collection && activeSection === 'settings')) {
     return (
       <>
         <Heading>Workspace unavailable</Heading>
@@ -243,6 +245,9 @@ function Workspace({ identity, onUnauthorized }: { identity: Identity; onUnautho
               ? <><Heading>Saved evidence</Heading><SavedResult key={result} member={active} identifier={result} /></>
             : activeSection === 'change-reviews' && collection
               ? <><Heading>Version comparison</Heading><ComparisonScreen key={collection} tenant={active.tenant_id} identifier={collection} /></>
+            : activeSection === 'evaluation-registry' && collection
+              ? <><Heading>Evaluation suite</Heading><EvaluationScreen key={collection} member={active}
+                suite={collection} onUnauthorized={onUnauthorized} /></>
             : <WorkspaceSection membership={active} section={activeSection} onUnauthorized={onUnauthorized} />}
         </TenantScope>
       </div>

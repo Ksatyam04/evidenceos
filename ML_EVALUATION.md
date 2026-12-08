@@ -8,6 +8,8 @@ Maintain **60 human-reviewed ordinary gold questions: 40 development and 20 fina
 
 Reference coding and draft-question preparation may proceed before owner mastery. Human review is still required before labels count as gold. All prompt/model/chunking/fusion selection, error analysis and ablations use development items. Freeze the full configuration before unsealing the final set once. An inspected test is consumed, including an initially disappointing result.
 
+E10 provides draft import, exact-revision human attestation, family resolution and immutable dataset freeze. The checked-in Rivermark questions are synthetic candidates with zero actual approvals. The freeze digest identifies a dataset snapshot. Execution, configuration lock and one-time final reservations remain E11/E12 work. Use the [registry runbook](docs/evaluation-registry.md) to import and review the candidates.
+
 ## Exposure identities and final bundles
 
 `evidence_evaluation_exposures` records development, selection/error-analysis inspection and final reservations with actor, job and provenance. A source family identifies the corpus/document lineage; a canonical group hash identifies the reviewed question family across suite clones, paraphrases and related document-version questions. Preserve normalized-content fingerprints and reviewed alias mappings in manifests. New suite/item UUIDs, renamed family IDs or reimported text cannot make exposed questions fresh. Semantic paraphrase matching is imperfect: unresolved overlap is declared and evaluated as exploratory, not certified novel by a hash alone.

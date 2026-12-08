@@ -467,11 +467,76 @@ async function checkBrowser() {
       researchViolations.push(...await page.evaluate(async () => (await window.axe.run()).violations.map(({ id }) => id)));
     }
     assert.deepEqual(researchViolations, [], `axe rule IDs: ${researchViolations.join(', ')}`);
+
+    phase = 'evaluation draft review and owner freeze boundary';
+    const collectionId = new URL(uploadResponse.url()).pathname.split('/').at(-2);
+    const sourceResponse = await page.request.get(`${origin}/api/v1/tenants/${tenantA}/versions/${secondVersion}/source`);
+    assert.equal(sourceResponse.status(), 200);
+    const manual = (await sourceResponse.json()).data;
+    const supporting = manual.sections.find(section => section.content.includes('Use the revised procedure.'));
+    assert.ok(supporting);
+    const candidateQuestion = 'Which procedure does the verification window use?';
+    await page.getByRole('link', { name: 'Evaluation Registry' }).click();
+    await page.getByText('Import evaluation draft', { exact: true }).click();
+    await page.getByLabel('Draft suite JSON').fill(JSON.stringify({
+      collection_id: collectionId, name: 'Browser review fixture', kind: 'gold',
+      items: [{ family_id: 'procedure', split: 'development', question: candidateQuestion,
+        labels: { answerable: true, document_version_ids: [secondVersion], section_ids: [supporting.id],
+          supported_claims: ['Use the revised procedure.'] } }],
+    }));
+    const draftResponse = page.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname.endsWith('/evaluation-suites'));
+    await page.getByRole('button', { name: 'Create draft' }).click();
+    assert.equal((await draftResponse).status(), 201);
+    await page.getByRole('heading', { name: 'Browser review fixture' }).waitFor();
+    const evaluationUrl = page.url();
+    const evaluationId = new URL(evaluationUrl).pathname.split('/').at(-1);
+    await page.getByText('Draft · 0 of 1 approved', { exact: true }).waitFor();
+    const questionPicker = page.getByRole('combobox', { name: 'Question', exact: true });
+    await questionPicker.selectOption({ label: `development · ${candidateQuestion}` });
+    await page.getByRole('button', { name: `Source ${secondVersion}`, exact: true }).click();
+    await page.getByText('Proposed supporting passage', { exact: true }).waitFor();
+    await page.getByLabel('Decision').selectOption('approve');
+    await page.getByRole('checkbox', { name: /I reviewed this exact revision/ }).check();
+    await page.getByRole('button', { name: 'Record review' }).click();
+    await page.getByText('Draft · 1 of 1 approved', { exact: true }).waitFor();
+    await page.getByText('Freeze reviewed suite', { exact: true }).click();
+    await page.getByLabel('Exposure from selection or error analysis').selectOption('uncertain');
+    await page.getByLabel('Disclosure and reviewer overlap').fill('Synthetic browser test fixture.');
+    await page.getByRole('checkbox', { name: /Freeze this manifest/ }).check();
+    await page.getByRole('button', { name: 'Freeze suite' }).click();
+    await page.getByRole('alert').getByText('Check the suite’s split counts before freezing it.').waitFor();
+    await page.reload();
+    await page.getByText('Draft · 1 of 1 approved', { exact: true }).waitFor();
+    await questionPicker.selectOption({ label: `development · ${candidateQuestion}` });
+    await page.getByRole('heading', { name: candidateQuestion, exact: true }).waitFor();
+    await page.getByText(/^Approved item ID [0-9a-f-]{36}$/).waitFor();
+    await page.getByRole('button', { name: `Source ${secondVersion}`, exact: true }).click();
+    await page.getByText('Proposed supporting passage', { exact: true }).waitFor();
+    const exactPassage = page.getByRole('link', { name: 'Open exact passage', exact: true });
+    const evidenceLink = new URL(await exactPassage.getAttribute('href'), origin);
+    assert.equal(evidenceLink.searchParams.get('version'), secondVersion);
+    assert.equal(evidenceLink.searchParams.get('passage'), supporting.id);
+    const evaluationViolations = [];
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.screenshot({ path: resolve(artifactDir, `evaluation-review-${size.width}x${size.height}.png`), fullPage: true });
+    }
+    await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+    evaluationViolations.push(...await page.evaluate(async () => (await window.axe.run()).violations.map(({ id }) => id)));
+    assert.deepEqual(evaluationViolations, [], `axe rule IDs: ${evaluationViolations.join(', ')}`);
+    await exactPassage.click();
+    await reader.getByRole('heading', { name: supporting.heading, exact: true }).waitFor();
+    await reader.getByText('Use the revised procedure.', { exact: false }).waitFor();
+
     await tenant.selectOption({ label: 'Synthetic tenant b' });
     const tenantB = await tenant.inputValue();
     assert.equal((await page.request.get(queryApi.replace(tenantA, tenantB))).status(), 404);
     assert.equal((await page.request.get(
       `${origin}/api/v1/tenants/${tenantB}/comparisons/${comparisonId}`)).status(), 404);
+    assert.equal((await page.request.get(
+      `${origin}/api/v1/tenants/${tenantB}/evaluation-suites/${evaluationId}`)).status(), 404);
     await page.getByRole('link', { name: 'Collections', exact: true }).click();
     await page.getByRole('link', { name: 'Synthetic collection b' }).click();
     await page.getByRole('button', { name: 'Synthetic document b' }).click();
@@ -503,7 +568,8 @@ async function checkBrowser() {
     phase = 'browser report';
     await writeFile(resolve(artifactDir, 'browser.json'), JSON.stringify({
       mode: 'built_application_with_synthetic_postgresql_data', browser_version: browser.version(),
-      viewports: sizes, accessibility_violations: [...violations, ...passageViolations, ...documentViolations, ...researchViolations],
+      viewports: sizes, accessibility_violations: [...violations, ...passageViolations, ...documentViolations,
+        ...researchViolations, ...evaluationViolations],
       persisted_research: { query: resultId, revised_query: revisedResultId, comparison: comparisonId },
       checks: ['live readiness and retry', 'credential failure and real sign-in', 'literal source metadata',
         'responsive workspace', 'keyboard routing and focus', 'protected content gated during session reload',
@@ -520,6 +586,7 @@ async function checkBrowser() {
         'save private feedback and reopen the persisted rating',
         'save and reopen a comparison of both uploads, align the changed heading, and open the revised source',
         'saved research desktop and mobile layouts, automated accessibility and cross-tenant denial',
+        'import and review a synthetic evaluation draft, inspect its source, reject an invalid split and verify tenant denial',
         'responsive source reader and viewer tenant isolation', 'unauthorized deep link and session revocation'],
     }, null, 2) + '\n');
   } catch (error) {
@@ -528,6 +595,9 @@ async function checkBrowser() {
     const line = /browser\.mjs:(\d+):\d+/.exec(error.stack ?? '')?.[1];
     if (page && phase.includes('revised')) {
       await page.screenshot({ path: resolve(artifactDir, 'revised-journey-failure.png'), timeout: 3000 }).catch(() => {});
+    }
+    if (page && phase.includes('evaluation')) {
+      await page.screenshot({ path: resolve(artifactDir, 'evaluation-journey-failure.png'), timeout: 3000 }).catch(() => {});
     }
     throw new Error(`Browser verification failed during ${phase}.${line ? ' Test line ' + line + '.' : ''}${safeRuleIds ? ' ' + safeRuleIds : ''}`);
   } finally {

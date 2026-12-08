@@ -1,0 +1,1055 @@
+{
+  "status": "unreviewed_candidates",
+  "name": "Rivermark station manual candidates",
+  "items": [
+    {
+      "family_id": "queue",
+      "split": "development",
+      "question": "When does the queue receive batches in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The queue receives batches at 07:00 UTC."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Queue"
+        ]
+      ]
+    },
+    {
+      "family_id": "queue",
+      "split": "development",
+      "question": "What is the pending batch limit per station in v1?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The limit is 12 pending batches per station."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Queue"
+        ]
+      ]
+    },
+    {
+      "family_id": "queue",
+      "split": "development",
+      "question": "How did the per-station queue limit change?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The pending limit increased from 12 to 18 per station."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Queue"
+        ],
+        [
+          "v2",
+          "Queue"
+        ]
+      ]
+    },
+    {
+      "family_id": "queue",
+      "split": "development",
+      "question": "What is the maximum age of a pending batch in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "retries",
+      "split": "development",
+      "question": "How many retries are allowed for transport failures in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Transport failures allow three retries."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Retries"
+        ]
+      ]
+    },
+    {
+      "family_id": "retries",
+      "split": "development",
+      "question": "What is the first retry delay in v1?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The first retry delay is 15 seconds."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Retries"
+        ]
+      ]
+    },
+    {
+      "family_id": "retries",
+      "split": "development",
+      "question": "How did the delay before the first retry change?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The first retry delay increased from 15 to 20 seconds."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Retries"
+        ],
+        [
+          "v2",
+          "Retries"
+        ]
+      ]
+    },
+    {
+      "family_id": "retries",
+      "split": "development",
+      "question": "Does v2 specify a maximum backoff after the last retry?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "receipts",
+      "split": "development",
+      "question": "Which exact field identifies a batch receipt in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The receipt identifier is intake_tag."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Receipts"
+        ]
+      ]
+    },
+    {
+      "family_id": "receipts",
+      "split": "development",
+      "question": "How long are v1 receipts kept?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Receipts are kept for seven days."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Receipts"
+        ]
+      ]
+    },
+    {
+      "family_id": "receipts",
+      "split": "development",
+      "question": "What changed about the receipt identifier between the two versions?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The identifier field changed from batch_tag to intake_tag."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Receipts"
+        ],
+        [
+          "v2",
+          "Receipts"
+        ]
+      ]
+    },
+    {
+      "family_id": "receipts",
+      "split": "development",
+      "question": "What character set is required for intake_tag?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "calibration",
+      "split": "development",
+      "question": "Which command precedes a calibration in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Run CAL_SAFE before calibration."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Calibration"
+        ]
+      ]
+    },
+    {
+      "family_id": "calibration",
+      "split": "development",
+      "question": "How long is the v1 calibration warmup?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The warmup is five minutes."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Calibration"
+        ]
+      ]
+    },
+    {
+      "family_id": "calibration",
+      "split": "development",
+      "question": "How much longer is the calibration warmup in v2?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The calibration warmup is three minutes longer."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Calibration"
+        ],
+        [
+          "v2",
+          "Calibration"
+        ]
+      ]
+    },
+    {
+      "family_id": "calibration",
+      "split": "development",
+      "question": "What temperature should the device reach before calibration?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "exports",
+      "split": "development",
+      "question": "What format wraps exported reports in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The envelope format is CSV."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Exports"
+        ]
+      ]
+    },
+    {
+      "family_id": "exports",
+      "split": "development",
+      "question": "What was the v1 daily export row limit?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The daily export limit is 300 rows."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Exports"
+        ]
+      ]
+    },
+    {
+      "family_id": "exports",
+      "split": "development",
+      "question": "How did the daily export limit change?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The daily limit increased from 300 to 600 rows."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Exports"
+        ],
+        [
+          "v2",
+          "Exports"
+        ]
+      ]
+    },
+    {
+      "family_id": "exports",
+      "split": "development",
+      "question": "Does v2 specify the export character encoding?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "handover",
+      "split": "development",
+      "question": "Where does the outgoing shift record a v2 handover?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The outgoing shift uses the amber log."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Handover"
+        ]
+      ]
+    },
+    {
+      "family_id": "handover",
+      "split": "development",
+      "question": "Who signs a v1 handover?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "A floor lead signs the handover."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Handover"
+        ]
+      ]
+    },
+    {
+      "family_id": "handover",
+      "split": "development",
+      "question": "Which role replaced the floor lead for handover signatures?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "A station lead replaced the floor lead as the signer."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Handover"
+        ],
+        [
+          "v2",
+          "Handover"
+        ]
+      ]
+    },
+    {
+      "family_id": "handover",
+      "split": "development",
+      "question": "Does the handover procedure specify a fallback signer?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "alerts",
+      "split": "development",
+      "question": "Which exact code indicates a missed sample in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The code is GAP_NEW."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Alerts"
+        ]
+      ]
+    },
+    {
+      "family_id": "alerts",
+      "split": "development",
+      "question": "What console color is used for a missed sample in v1?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The console marks it yellow."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Alerts"
+        ]
+      ]
+    },
+    {
+      "family_id": "alerts",
+      "split": "development",
+      "question": "How did the missed-sample alert code and color change?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The alert changed from yellow GAP_OLD to orange GAP_NEW."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Alerts"
+        ],
+        [
+          "v2",
+          "Alerts"
+        ]
+      ]
+    },
+    {
+      "family_id": "alerts",
+      "split": "development",
+      "question": "Does v2 specify how to silence GAP_NEW?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "storage",
+      "split": "development",
+      "question": "Where do spare capsules go in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Store spare capsules in bin S8."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Storage"
+        ]
+      ]
+    },
+    {
+      "family_id": "storage",
+      "split": "development",
+      "question": "How many capsules may a v1 bin hold?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The cap is 24 capsules per bin."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Storage"
+        ]
+      ]
+    },
+    {
+      "family_id": "storage",
+      "split": "development",
+      "question": "Which bin assignment changed between v1 and v2?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The storage bin changed from S4 to S8."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Storage"
+        ],
+        [
+          "v2",
+          "Storage"
+        ]
+      ]
+    },
+    {
+      "family_id": "storage",
+      "split": "development",
+      "question": "Is there a specified humidity range for capsule storage?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "sampling",
+      "split": "development",
+      "question": "How frequently are observations collected in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "An observation is acquired every 45 seconds."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Sampling"
+        ]
+      ]
+    },
+    {
+      "family_id": "sampling",
+      "split": "development",
+      "question": "How many measurements form one observation in v1?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "An observation has four measurements."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Sampling"
+        ]
+      ]
+    },
+    {
+      "family_id": "sampling",
+      "split": "development",
+      "question": "How do the v2 sampling interval and observation size compare to v1?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The interval increased from 30 to 45 seconds and the observation grew from four to six measurements."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Sampling"
+        ],
+        [
+          "v2",
+          "Sampling"
+        ]
+      ]
+    },
+    {
+      "family_id": "sampling",
+      "split": "development",
+      "question": "What unit is used for the measurements?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "maintenance",
+      "split": "development",
+      "question": "On which day does routine v2 maintenance start?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Routine maintenance starts on Thursday."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Maintenance"
+        ]
+      ]
+    },
+    {
+      "family_id": "maintenance",
+      "split": "development",
+      "question": "How must operators prepare the recorder in v1?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Take the recorder offline first."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Maintenance"
+        ]
+      ]
+    },
+    {
+      "family_id": "maintenance",
+      "split": "development",
+      "question": "What recorder preparation replaced taking it offline?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Switching to drain mode replaced taking the recorder offline."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Maintenance"
+        ],
+        [
+          "v2",
+          "Maintenance"
+        ]
+      ]
+    },
+    {
+      "family_id": "maintenance",
+      "split": "development",
+      "question": "Is a maintenance end time specified in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "clock",
+      "split": "final",
+      "question": "Which timing reference should a station use in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Synchronize against beacon T5."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Clock"
+        ]
+      ]
+    },
+    {
+      "family_id": "clock",
+      "split": "final",
+      "question": "Above what drift must v1 operators report?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Report drift above 90 milliseconds."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Clock"
+        ]
+      ]
+    },
+    {
+      "family_id": "clock",
+      "split": "final",
+      "question": "How did the drift reporting threshold change?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The threshold dropped from 90 to 60 milliseconds."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Clock"
+        ],
+        [
+          "v2",
+          "Clock"
+        ]
+      ]
+    },
+    {
+      "family_id": "clock",
+      "split": "final",
+      "question": "Does v2 specify how often to synchronize a station?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "witness",
+      "split": "final",
+      "question": "Where does the second operator put the v2 witness mark?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Use field witness_b."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Witness"
+        ]
+      ]
+    },
+    {
+      "family_id": "witness",
+      "split": "final",
+      "question": "Which writing instrument did v1 require for witness marking?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Use a pencil."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Witness"
+        ]
+      ]
+    },
+    {
+      "family_id": "witness",
+      "split": "final",
+      "question": "Compare the witness mark field and writing requirement across the two versions.",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The field changed from witness_a to witness_b and the medium changed from pencil to black ink."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Witness"
+        ],
+        [
+          "v2",
+          "Witness"
+        ]
+      ]
+    },
+    {
+      "family_id": "witness",
+      "split": "final",
+      "question": "Can a supervisor apply the mark remotely under v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "throughput",
+      "split": "final",
+      "question": "How many trays per hour can a staffed line process in v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "A staffed line can process 11 trays per hour."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Throughput"
+        ]
+      ]
+    },
+    {
+      "family_id": "throughput",
+      "split": "final",
+      "question": "Where are excess trays held in v1?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Extra trays go in lane L1."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Throughput"
+        ]
+      ]
+    },
+    {
+      "family_id": "throughput",
+      "split": "final",
+      "question": "How much did staffed hourly capacity increase?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Staffed hourly capacity increased by two trays."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Throughput"
+        ],
+        [
+          "v2",
+          "Throughput"
+        ]
+      ]
+    },
+    {
+      "family_id": "throughput",
+      "split": "final",
+      "question": "Is weekend throughput specified separately?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "return",
+      "split": "final",
+      "question": "What sleeve is required for returned probes under v2?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The return requires a green sleeve."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Return"
+        ]
+      ]
+    },
+    {
+      "family_id": "return",
+      "split": "final",
+      "question": "When should the shipping tag be removed under v1?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Remove the shipping tag on intake."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Return"
+        ]
+      ]
+    },
+    {
+      "family_id": "return",
+      "split": "final",
+      "question": "How does v2 change the handling of the shipping tag?",
+      "version_labels": [
+        "v1",
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The tag stays on until inspection ends in v2, instead of being removed on intake."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Return"
+        ],
+        [
+          "v2",
+          "Return"
+        ]
+      ]
+    },
+    {
+      "family_id": "return",
+      "split": "final",
+      "question": "Are ripped green sleeves acceptable under the v2 procedure?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    },
+    {
+      "family_id": "closeout",
+      "split": "final",
+      "question": "Which exact closeout command does v2 specify?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "Use STOP_2."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Closeout"
+        ]
+      ]
+    },
+    {
+      "family_id": "closeout",
+      "split": "final",
+      "question": "What is the state of the ledger after closeout in v1?",
+      "version_labels": [
+        "v1"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The ledger stays open."
+      ],
+      "supporting_headings": [
+        [
+          "v1",
+          "Closeout"
+        ]
+      ]
+    },
+    {
+      "family_id": "closeout",
+      "split": "final",
+      "question": "Before running STOP_2, which action in the Witness procedure must already be complete, and who records it?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": true,
+      "supported_claims": [
+        "The witness mark must be recorded and checked before STOP_2. The second operator records it."
+      ],
+      "supporting_headings": [
+        [
+          "v2",
+          "Closeout"
+        ],
+        [
+          "v2",
+          "Witness"
+        ]
+      ]
+    },
+    {
+      "family_id": "closeout",
+      "split": "final",
+      "question": "Does v2 provide a procedure to reopen a closed ledger?",
+      "version_labels": [
+        "v2"
+      ],
+      "answerable": false,
+      "supported_claims": [],
+      "supporting_headings": []
+    }
+  ]
+}
