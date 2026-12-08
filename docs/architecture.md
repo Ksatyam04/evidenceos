@@ -90,6 +90,12 @@ Version reviews compare two ready versions of one document. They align stable so
 
 Reads bind the current session and tenant, reject inaccessible collections and check the saved version scope again. Saved search reads also validate the pinned index and manifest before assembling citations from stored chunks. Deleted versions hide affected results, tasks and history text. Feedback rows record the actor and stay separate from evaluation data. Only the submitting account sees its latest rating through the browser API. Audit records contain operation and resource IDs. Query and comparison requests finish within one browser request and return an HTTP 200 receipt with a completed job ID.
 
+## Windows release and recovery boundary
+
+The source candidate builds the maintained React frontend and runs FastAPI and the PostgreSQL-backed ingestion and indexing worker on native Windows. The API and worker use the configured non-owner runtime role. Migration, fixture backup and restore use the configured migration role. Source bytes, derived passages, indexes and evidence provenance live in PostgreSQL. The separately staged MiniLM tokenizer and model supply CPU embeddings. The private worker key is held outside PostgreSQL while its fingerprint is stored in the database.
+
+The release verifier captures schema definitions and grants, then uses native PostgreSQL data exports with row security and a separate scope for each synthetic tenant. It loads the data between the pre-data and post-data schema sections in a fresh disposable namespace while the app is stopped. The post-data section reinstates constraints and policies before the restored services start. The verifier compares table fingerprints and reopens actual saved evidence through the runtime role. See the [Windows release runbook](windows-release.md) for the demo and recovery limits.
+
 ## E10 evaluation registry
 
 Migration 0008 extends the evaluation suites and items from the domain baseline. A suite serializes edits, reviews and freeze with a row lock. Its PostgreSQL write function rechecks active membership and CSRF inside the transaction, then validates source version and section scope. Appended review events retain the exact reviewed snapshot and bind its digest to the authenticated actor and decision. An alias pins the related item's approval event through a tenant-scoped foreign key. A revision clears the effective review and retains its history. Successful mutations record private audit events. Registration, review and freeze use actor-scoped idempotency receipts.

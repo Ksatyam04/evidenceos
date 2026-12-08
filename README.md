@@ -2,6 +2,8 @@
 
 EvidenceOS is a local document research workspace. Owners and editors can upload and version documents, save cited searches, compare versions and leave private feedback. Active members can reopen shared results and inspect their exact source passages. The workspace currently provides retrieval using BM25, MiniLM cosine and reciprocal-rank fusion.
 
+The [private Windows release candidate](docs/windows-release.md) has **partial LLM coverage**. It runs local retrieval and exact citations, with generation, controlled model tools and final evaluation pending.
+
 ## Run locally on Windows
 
 Use Python 3.12, Node 24 and the existing native PostgreSQL 17 service at `127.0.0.1:5433`. Keep the existing `DATABASE_URL` and `MIGRATION_DATABASE_URL` in `.env.local`. Install the pinned project dependencies and apply pending migrations. See the [Windows setup notes](docs/windows-setup.md).
@@ -47,7 +49,8 @@ The migration runner applies versioned authorization, session, ingestion, retrie
 | `python -m scripts.project smoke` | Checks native PostgreSQL migrations, roles, sessions, ingestion, all three retrieval methods with real local MiniLM, saved research, feedback, source revocation and evaluation registry freeze and sealing. |
 | `npm test` | Isolated React component fixtures with mocked HTTP for connection, session and guarded route states. |
 | `npm run build` | Strict TypeScript checks and a Vite build in `frontend/dist`. |
-| `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in an installed Chromium browser with the real API, worker and a disposable PostgreSQL schema. Covers uploads, saved hybrid results, feedback, comparison, passage links, evaluation draft review and workspace isolation. Saves private verification artifacts under `.cache/verification`. |
+| `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in an installed Chromium browser with the real API, worker and a disposable PostgreSQL schema. Restores the synthetic schema and checks that a restarted API and worker can reopen evidence and accept a fresh upload. Saves private receipts and screenshots under `.cache/verification`. |
+| `python -m scripts.windows_release` | Packages the private source candidate with a file manifest and archive SHA-256. See the [release runbook](docs/windows-release.md) for clean setup, included files and restore coverage. |
 
 Commands that require a service or dependency exit nonzero when it is unavailable. `verify` records failures and uses isolated HTTP ports. The fixture worker and migration tests use checked-in synthetic inputs. The readiness probe reads catalog metadata using the configured runtime role.
 
@@ -81,4 +84,4 @@ Run `python -m scripts.project model-trial` after staging the two pinned artifac
 - [Native Windows setup and E00 inventory](docs/windows-setup.md)
 - [Product specification](SPEC.md)
 - [Acceptance criteria](ACCEPTANCE.md)
-- [Latest verification](docs/test-results.md)
+- [Windows release and verification](docs/windows-release.md)

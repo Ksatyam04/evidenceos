@@ -108,16 +108,17 @@ def live_api(**workspace_options):
 
 
 @contextmanager
-def live_ingestion_worker(db, schema):
-    key = token_urlsafe(32)
-    db.provision_ingestion_worker(schema, key)
+def live_ingestion_worker(db, schema, *, restored_key=None):
+    key = restored_key or token_urlsafe(32)
+    if restored_key is None:
+        db.provision_ingestion_worker(schema, key)
     command = ("import os, sys; from scripts.foundation import process_jobs; "
                "process_jobs(sys.argv[1], os.environ.pop('EVIDENCEOS_TEST_WORKER_KEY'))")
     with subprocess.Popen([sys.executable, "-c", command, schema], cwd=ROOT,
                           env=dict(os.environ, EVIDENCEOS_TEST_WORKER_KEY=key),
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as child:
         try:
-            yield
+            yield key
             if child.poll() is not None:
                 raise ProbeError("verification worker exited")
         finally:
@@ -264,6 +265,7 @@ def verify():
     if checks[-1]["exit_code"]:
         record_unavailable(checks, "browser", browser_command, "frontend build did not pass")
     else:
+        phase, phase_command = "browser", browser_command
         try:
             from scripts.workspace_checks import workspace_fixture
             # Pick a separate loopback port. Preview will fail if it becomes occupied.
@@ -271,7 +273,8 @@ def verify():
                 frontend_port = sock.getsockname()[1]
             origin = f"http://{DB_HOST}:{frontend_port}"
             with workspace_fixture() as (db, store, password):
-                with live_api(store=store, origin=origin) as port, live_ingestion_worker(db, store.schema):
+                with (live_api(store=store, origin=origin) as port,
+                      live_ingestion_worker(db, store.schema) as key):
                     temp = str(directory / "browser-temp")
                     Path(temp).mkdir()
                     env = dict(npm_env, EVIDENCEOS_TEST_API_PORT=str(port),
@@ -279,19 +282,23 @@ def verify():
                                EVIDENCEOS_BROWSER_ARTIFACT_DIR=str(directory),
                                TMP=temp, TEMP=temp, TMPDIR=temp)
                     run_check(checks, "browser", browser_command, [npm, "run", "test:browser"], env=env, timeout=180)
-                    if checks[-1]["exit_code"] == 0:
-                        from scripts.research_checks import verify_browser_persistence
+                if checks[-1]["exit_code"] == 0:
+                    from scripts.research_checks import verify_browser_persistence
+                    verify_browser_persistence(db, store.schema, directory / "browser.json")
+                    phase, phase_command = "restore", "synthetic PostgreSQL restore"
+                    from scripts.restore_checks import verify_restore
 
-                        verify_browser_persistence(db, store.schema, directory / "browser.json")
+                    verify_restore(db, store, password, key, origin, directory)
+                    checks.append({"name": phase, "command": phase_command, "exit_code": 0})
         except ImportError:
-            record_unavailable(checks, "browser", browser_command, "API Python dependencies unavailable")
+            record_unavailable(checks, phase, phase_command, "API Python dependencies unavailable")
         except ProbeError as exc:
-            record_unavailable(checks, "browser", browser_command, str(exc))
+            record_unavailable(checks, phase, phase_command, str(exc))
 
     manifest = directory / "manifest.json"
     passed = all(check["exit_code"] == 0 for check in checks)
     fixtures.write_json(manifest, {
-        "scope": "Foundation, PostgreSQL authorization, workspace navigation, ingestion, retrieval, saved research, passage inspection and evaluation registry",
+        "scope": "Foundation, PostgreSQL authorization, workspace navigation, ingestion, retrieval, saved research, passage inspection, evaluation registry and synthetic restore",
         "mode": FIXTURE_MODE,
         "retrieval_model_verified": any(check["name"] == "smoke" and check["exit_code"] == 0 for check in checks),
         "started_at": started,

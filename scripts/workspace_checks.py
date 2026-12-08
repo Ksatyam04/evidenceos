@@ -63,7 +63,7 @@ def workspace_fixture():
         """)
         yield db, WorkspaceStore(schema), password
     finally:
-        db.execute("remove E03 test schema", db.owner, schema, 'DROP SCHEMA :"target_schema" CASCADE;')
+        db.execute("remove E03 test schema", db.owner, schema, 'DROP SCHEMA IF EXISTS :"target_schema" CASCADE;')
 
 
 def check_workspace_http(port, origin, db, store, password):

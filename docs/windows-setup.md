@@ -1,5 +1,7 @@
 # Native Windows setup
 
+For the source archive, clean extraction, demo and restore instructions, see the [Windows release candidate](windows-release.md).
+
 E00 inventory recorded on 2026-12-01 IST against the checkout at bb6e9aa and the existing native PostgreSQL service.
 
 ## Verified resources
@@ -51,7 +53,8 @@ Set up dependencies in the project directory if its virtual environment or npm m
 
 ~~~powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-cache-dir -r backend/requirements.txt
+.\.venv\Scripts\python.exe -m pip install --cache-dir .cache/pip -r backend/requirements.txt
+.\.venv\Scripts\python.exe -m pip check
 npm.cmd ci --cache .cache/npm
 ~~~
 
@@ -61,6 +64,6 @@ After dependency installation, run `python -m scripts.project migrate` to bring 
 
 Stage the two pinned MiniLM files before running smoke or verification. See the [retrieval runbook](retrieval.md). Run `python -m scripts.project verify` with the existing PostgreSQL service reachable and the local configuration readable. It uses the installed Microsoft Edge by default. Set `EVIDENCEOS_BROWSER_EXECUTABLE` to an existing compatible Chromium executable if needed. Each run uses an isolated browser profile and build directory under the project cache.
 
-The browser check builds separate indexes for the two versions it uploads, then saves and reopens a cited result from each version, a comparison and private feedback. Before dropping its disposable schema, the verifier checks the corresponding PostgreSQL rows and records the results in `browser.json` beside the private screenshots and verification manifest.
+The browser check builds separate indexes for the two versions it uploads, then saves and reopens a cited result from each version, a comparison and private feedback. The verifier checks the corresponding PostgreSQL rows and records the results in `browser.json` beside the private screenshots. It then uses `pg_dump.exe` and `pg_restore.exe` beside the configured `psql.exe` for the synthetic restore rehearsal. Keep all three client tools on the PostgreSQL 17 release line. See `restore.json` and `manifest.json` in the same private run directory.
 
 `serve` validates the runtime database prerequisite before starting. A port conflict, unreadable `.env.local`, missing `psql` or failed database connection produces an explicit nonzero exit for the dependent command. Smoke and browser verification use ephemeral loopback ports and require schema creation through the migration login. Every fixture uses a disposable schema in the existing database.
