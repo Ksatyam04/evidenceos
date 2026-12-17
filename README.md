@@ -4,6 +4,12 @@ EvidenceOS is a local document research workspace. Owners and editors can upload
 
 The [private Windows release candidate](docs/windows-release.md) has **partial LLM coverage**. It runs local retrieval and exact citations, with generation, controlled model tools and final evaluation pending.
 
+## Live demo
+
+[Open the interactive demo](https://ksatyam04.github.io/evidenceos/) · [Read the demo source](docs/demo-app.mjs)
+
+Search two versions of a fictional manual and open the passage behind an answer. Try an unrelated question to see how the demo handles insufficient evidence. The browser demo uses keyword ranking and exact excerpts. The native setup below covers document versions, saved research, semantic retrieval, and hybrid search.
+
 ## Run locally on Windows
 
 Use Python 3.12, Node 24 and the existing native PostgreSQL 17 service at `127.0.0.1:5433`. Keep the existing `DATABASE_URL` and `MIGRATION_DATABASE_URL` in `.env.local`. Install the pinned project dependencies and apply pending migrations. See the [Windows setup notes](docs/windows-setup.md).
