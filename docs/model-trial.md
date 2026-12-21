@@ -27,4 +27,12 @@ The Windows host reported an Intel Core i5-11300H with eight logical CPUs and 7.
 | [Direct load](../evidence/model-trial/20261202T070248Z-22b44bf7.json) | Blocked during startup | 554 MiB | 188 MiB | The watchdog stopped the server after 20.016 s. |
 | [Memory mapped, after downloads completed](../evidence/model-trial/20261202T070439Z-cab19756.json) | 16.750 s | 1,698 MiB | 406 MiB | The first completion timed out after 25.015 s. |
 
-E08 is blocked for this host under the stated limits. No probe returned a completed answer, so warm latency, decode rate and answer support are unmeasured. The model remains a candidate pending a bounded trial on existing hardware with more available RAM.
+These December 2 attempts left E08 blocked under the stated limits. No probe returned a completed answer, so warm latency, decode rate and answer support are unmeasured. The model remains a candidate pending a bounded trial on existing hardware with more available RAM.
+
+## December 21 comparison
+
+The original pinned Qwen3-1.7B Q8_0 and llama.cpp build 6500 completed all ten synthetic probes under the existing memory, time and request limits. The [recorded run](../evidence/model-trial/20261221T071018Z-8a0186e5.json) matched all ten expected answers, including both missing-answer cases. Startup took 0.734 s, the first request took 4.813 s and warm requests ranged from 0.765 to 1.031 s. Peak process working set was about 2,022 MiB and minimum available system RAM was about 480 MiB. Host load and Windows file-cache state were uncontrolled. The [coordinator rerun](../evidence/model-trial/20261221T071842Z-8ba5711a.json) completed all ten probes and matched 10 expected answers.
+
+The [smaller candidate](../evidence/model-trial/20261221T070432Z-ead32cfd.json) reached about 871 MiB peak working set with a 0.500 s first request. It matched 3 of 10 answers, including both abstentions and only one of eight answerable questions. The original remains the engineering candidate. [Pinned Qwen artifact](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf)
+
+These fixed synthetic probes establish hardware feasibility. Product integration and answer-quality evaluation remain open. No reviewed or held-out cases were used.
