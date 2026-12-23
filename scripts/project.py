@@ -138,7 +138,7 @@ def loopback_bind(port):
     return "exclusive loopback bind succeeded"
 
 
-def database_settings():
+def database_settings(names=DB_SETTINGS):
     try:
         lines = (ROOT / ".env.local").read_text(encoding="utf-8-sig").splitlines()
     except PermissionError:
@@ -149,7 +149,7 @@ def database_settings():
     for line in lines:
         name, sep, value = line.partition("=")
         name = name.strip()
-        if sep and name in DB_SETTINGS:
+        if sep and name in names:
             if name in values:
                 raise ProbeError(f"duplicate {name} in .env.local")
             value = value.strip()
@@ -343,19 +343,21 @@ def main():
         "migrate": "Apply versioned migrations to the existing development baseline",
         "test-migrations": "Verify fresh PostgreSQL migrations and runtime authorization in a disposable schema",
         "model-trial": "Measure the pinned Qwen CPU candidate with synthetic prompts",
+        "generation-check": "Verify real local generation and draft confirmation in a disposable PostgreSQL schema",
     }
     subparsers = parser.add_subparsers(dest="command", required=True)
     for command, help_text in commands.items():
         subparser = subparsers.add_parser(command, help=help_text)
         if command == "model-trial":
             subparser.add_argument("--no-mmap", action="store_true", help="Load model tensors without memory mapping")
+            subparser.add_argument("--grounded", action="store_true", help="Check short structured citations on synthetic sources")
     args = parser.parse_args()
     if args.command == "doctor":
         return doctor()
     if args.command == "model-trial":
         from scripts.model_trial import run
 
-        return run(no_mmap=args.no_mmap)
+        return run(no_mmap=args.no_mmap, grounded=args.grounded)
 
     if args.command in {"migrate", "test-migrations"}:
         from scripts.database import run

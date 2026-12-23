@@ -1,6 +1,6 @@
 """Run and verify the executable E01 foundation."""
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 import json
 import os
@@ -17,7 +17,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, build_opener
 
 from backend.app import fixtures
-from scripts.project import API_PORT, DB_HOST, ROOT, ProbeError, runtime_database
+from scripts.project import API_PORT, DB_HOST, ROOT, ProbeError, database_settings, runtime_database
 
 
 SOURCE = ROOT / "data" / "fixtures" / "foundation.json"
@@ -77,9 +77,19 @@ def api_server(**workspace_options):
 
 
 def serve():
-    server = api_server()
     runtime_database()
-    with listener(API_PORT) as sock:
+    settings = database_settings(("EVIDENCEOS_ENABLE_GENERATION", "EVIDENCEOS_NOTE_ACTIVE_KEY",
+                                  "EVIDENCEOS_NOTE_KEYS"))
+    with ExitStack() as stack:
+        options = {}
+        if "EVIDENCEOS_NOTE_KEYS" in settings or settings.get("EVIDENCEOS_ENABLE_GENERATION") == "1":
+            from scripts.generation_runtime import configured_note_keys, local_generation
+
+            options["note_keys"] = configured_note_keys(settings)
+            if settings.get("EVIDENCEOS_ENABLE_GENERATION") == "1":
+                options["generation"] = stack.enter_context(local_generation())
+        server = api_server(**options)
+        sock = stack.enter_context(listener(API_PORT))
         print(f"Serving the EvidenceOS API at http://{DB_HOST}:{API_PORT}.", flush=True)
         server.run(sockets=[sock])
         if not server.started:
@@ -321,7 +331,7 @@ def record_unavailable(checks, name, display, reason):
 
 
 def run(command):
-    requires_app = {"serve", "smoke", "test", "verify", "provision-local", "worker"}
+    requires_app = {"serve", "smoke", "test", "verify", "provision-local", "worker", "generation-check"}
     interpreter = ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     if command in requires_app and sys.prefix == sys.base_prefix and interpreter.is_file():
         try:
@@ -338,6 +348,10 @@ def run(command):
         if command == "provision-local":
             from scripts.workspace_accounts import provision_local
             return provision_local() or 0
+        if command == "generation-check":
+            from scripts.generation_checks import verify as verify_generation
+
+            return verify_generation() or 0
         return actions[command]() or 0
     except (ProbeError, fixtures.FixtureError) as exc:
         print(f"{command} failed ({exc}).", file=sys.stderr)

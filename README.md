@@ -2,7 +2,7 @@
 
 EvidenceOS is a local document research workspace. Owners and editors can upload and version documents, save cited searches, compare versions and leave private feedback. Active members can reopen shared results and inspect their exact source passages. The workspace currently provides retrieval using BM25, MiniLM cosine and reciprocal-rank fusion.
 
-The [private Windows release candidate](docs/windows-release.md) has **partial LLM coverage**. It runs local retrieval and exact citations, with generation, controlled model tools and final evaluation pending.
+The [private Windows release candidate](docs/windows-release.md) packages the retrieval workflow. The working tree also supports opt-in, extractive local generation and confirmed draft notes. **Full AI evaluation is pending**.
 
 ## Live demo
 
@@ -43,7 +43,7 @@ In a ready source, use **Previous passage**, **Next passage** or **Browse passag
 
 ## Migrate and verify
 
-The migration runner applies versioned authorization, session, ingestion, retrieval, saved research and evaluation registry changes to the existing baseline. It provisions a local worker key in the ignored `.cache/ingestion-worker.key`. Keep the key private and retain it across restarts. The worker uses the existing runtime login and the key to claim and transition jobs. Smoke uses disposable schemas and independently generated worker keys on the same PostgreSQL service. See the [database authorization runbook](docs/database-authorization.md).
+The migration runner applies versioned authorization, session, ingestion, retrieval, saved research, evaluation registry and generation changes to the existing baseline. It provisions a local worker key in the ignored `.cache/ingestion-worker.key`. Keep the key private and retain it across restarts. The worker uses the existing runtime login and the key to claim and transition jobs. Smoke uses disposable schemas and independently generated worker keys on the same PostgreSQL service. See the [database authorization runbook](docs/database-authorization.md).
 
 | Command | What it checks or runs |
 | --- | --- |
@@ -53,6 +53,7 @@ The migration runner applies versioned authorization, session, ingestion, retrie
 | `python -m scripts.project fixture-worker` | Processes the standalone synthetic job staged by `seed` and writes `.cache/foundation/report.json`. |
 | `python -m scripts.project test` | Backend tests for the upload parser, foundation fixtures, API contracts and CLI dependency failures. |
 | `python -m scripts.project smoke` | Checks native PostgreSQL migrations, roles, sessions, ingestion, all three retrieval methods with real local MiniLM, saved research, feedback, source revocation and evaluation registry freeze and sealing. |
+| `python -m scripts.project generation-check` | Exercises the real pinned local model, scoped citations and tools, and explicit note confirmation on original synthetic sources in a disposable PostgreSQL schema. Saves a private receipt under `.cache/generation-verification`. |
 | `npm test` | Isolated React component fixtures with mocked HTTP for connection, session and guarded route states. |
 | `npm run build` | Strict TypeScript checks and a Vite build in `frontend/dist`. |
 | `python -m scripts.project verify` | Runs backend, smoke and frontend checks, then drives the built app in an installed Chromium browser with the real API, worker and a disposable PostgreSQL schema. Restores the synthetic schema and checks that a restarted API and worker can reopen evidence and accept a fresh upload. Saves private receipts and screenshots under `.cache/verification`. |
@@ -68,7 +69,13 @@ Enter a question, select hybrid, keyword or semantic retrieval, and choose **Sav
 
 Choose **Version comparisons** in an investigation or open it through **Change Reviews**. Select before and after versions of the same document and save the report. Review side-by-side excerpts and open the original passages for context. The report records added, removed and changed sections by stable anchor or unique matching heading.
 
-Saved searches provide ranked source evidence and a clear empty state for zero matches. Generation, controlled tools, draft confirmation and evaluation execution are later milestones.
+## Generate a cited answer and review a draft
+
+Stage the pinned Qwen and llama.cpp artifacts from the [CPU trial runbook](docs/model-trial.md). In the ignored `.env.local`, set `EVIDENCEOS_ENABLE_GENERATION=1`, `EVIDENCEOS_NOTE_ACTIVE_KEY=v1` and `EVIDENCEOS_NOTE_KEYS` to a JSON object mapping `v1` to a privately generated random key of at least 32 bytes encoded as hex. Keep signing keys in private configuration. Apply migration 0009 and restart the API. It starts the authenticated model on loopback port 8080 and checks the pinned artifacts and RAM budget. Retrieval works with generation disabled.
+
+A collection owner can choose **Enable local generator for this collection** in an investigation. Select **Local cited answer** and ask a question about the pinned versions. The model selects an exact quotation or abstains. The selected passage opens in its immutable source version. To request a change note, select both ready versions, allow research tool calls and ask the model to search, compare and propose a note about a specific change. Inspect the saved tool trace and choose **Review exact draft**. Confirm only after reviewing the text, checklist and linked citations. The request saves a draft with the exact reviewed content and a single audit record.
+
+The ten-minute proposal deadline stays fixed across reloads. To rotate keys, add the new version and switch the active key while keeping the referenced old versions available. Retain them through pending proposal expiry and the 24-hour confirmation replay window when old receipts must remain replayable. Product generation runs synchronously and selects one stored quotation or abstains. Run `python -m scripts.project generation-check` with the pinned artifacts staged and port 8080 free to verify citations, tool traces and confirmation using only synthetic data. Benchmark execution and holdout evaluation remain pending. See the [generation architecture](docs/architecture.md#e09-local-generation-and-draft-confirmation).
 
 ## Review evaluation candidates
 

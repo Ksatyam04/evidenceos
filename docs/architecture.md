@@ -76,7 +76,7 @@ flowchart LR
     node0 --> node1 --> node2 --> node3 --> node4
 ```
 
-The PostgreSQL worker processes ingestion and index builds. The database places common identity, files, jobs and events in [shared core](../shared/core.sql), with [domain tables](../schema.sql) for immutable sources, index/model versions, tools and evaluation. The planned local CPU generator proposes drafts through bounded tools, with a separate authorized editor confirmation of the exact payload.
+The PostgreSQL worker processes ingestion and index builds. The database places common identity, files, jobs and events in [shared core](../shared/core.sql), with [domain tables](../schema.sql) for immutable sources, index/model versions, tools and evaluation. The local CPU generator proposes drafts through bounded tools, with a separate authorized editor confirmation of the exact payload.
 
 The [UI contract](../UI_SPEC.md), [domain API](../API.yaml), [shared API](../shared/COMMON_API.yaml) and [evaluation contract](../ML_EVALUATION.md) describe the remaining implementation. The evaluation plan separates fixtures from measured model runs and requires human-reviewed questions and a one-time final holdout.
 
@@ -86,9 +86,19 @@ An investigation belongs to one collection. The browser selects a document and e
 
 The API validates the session and mutation CSRF, then calls PostgreSQL entry points that recheck active editor or owner membership. Retrieval ranks through the existing E06 code. A short final PostgreSQL transaction rechecks and pins the exact index manifest, scope and hit membership, then saves the run, hits, completed shared job and idempotency receipt together. The configuration includes source and index identities, embedding weight and tokenizer hashes, runtime and retrieval parameters. Prompt and generator revisions are absent in retrieval mode.
 
-Version reviews compare two ready versions of one document. They align stable source anchors first, then unique trimmed headings, and save a report with exact section IDs, version hashes and bounded excerpts. The report includes the total change count and displays up to 200 changed, added or removed sections. Reviews provide source differences. Generated implications and draft proposals belong to the later generation workflow.
+Version reviews compare two ready versions of one document. They align stable source anchors first, then unique trimmed headings, and save a report with exact section IDs, version hashes and bounded excerpts. The report includes the total change count and displays up to 200 changed, added or removed sections. Reviews provide source differences. The local generation workflow also uses the alignment to supply changed passages to the model.
 
 Reads bind the current session and tenant, reject inaccessible collections and check the saved version scope again. Saved search reads also validate the pinned index and manifest before assembling citations from stored chunks. Deleted versions hide affected results, tasks and history text. Feedback rows record the actor and stay separate from evaluation data. Only the submitting account sees its latest rating through the browser API. Audit records contain operation and resource IDs. Query and comparison requests finish within one browser request and return an HTTP 200 receipt with a completed job ID.
+
+## E09 local generation and draft confirmation
+
+The API owns one authenticated llama.cpp process on loopback. Startup verifies the model and runtime archive hashes and the embedded chat template. Requests disable prompt caching and require zero reused context tokens in the runtime response. One inference workflow runs at a time. Each completion has a 45-second deadline, a 2,048-token context and a 64-token output cap.
+
+An owner opts a collection into the installed model. An editor query pins the selected versions and index before ranking up to five passages. The model optionally chooses up to three actions from server-provided options. Search returns the scoped ranked hits. Fetch reads one stored chunk chosen from those hits. Compare uses the two selected versions of one document in chronological order and returns up to four indexed chunks from changed sections. All actions recheck active editing membership and the pinned manifest. The model receives up to eight short numbered excerpts with version labels and returns one selection or abstains. Excerpts rotate across eligible chunks to give each a place before adding a second excerpt from any chunk. One malformed-output repair is shared across tool planning and answer selection. PostgreSQL checks that a selected quotation appears verbatim in a chunk belonging to the exact index and scope. This verifies provenance. Reviewer-scored factual support and coverage are separate evaluation measures.
+
+A single transaction saves the query, answer, model/prompt/index provenance, tool decisions and any pending proposal. Proposal GET is scoped to its requesting owner or editor. A separate CSRF-protected confirmation checks the exact canonical payload digest and its server-signed token. PostgreSQL locks the proposal, rechecks active membership, source scope, citation eligibility and fixed expiry, then commits the exact draft, audit record and idempotency receipt together. A completed replay with the same request key returns the original draft while current access permits it. The token is held by the server and authenticated review screen and is excluded from model context and traces.
+
+The synthetic E09 command exercises the pinned model and note transactions against a disposable schema using the configured non-owner application role. Its private receipt records which assertions passed and any sanitized failure. This engineering gate leaves review, benchmark execution and one-time final evaluation under the existing evaluation protocol.
 
 ## Windows release and recovery boundary
 

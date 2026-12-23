@@ -13,6 +13,7 @@ from scripts.project import ProbeError, runtime_database
 from backend.app.evaluation import router as evaluation
 from backend.app.ingestion_api import install_ingestion
 from backend.app.investigations import router as investigations
+from backend.app.notes import router as notes
 from backend.app.retrieval_api import install_retrieval
 from backend.app.workspace import WorkspaceError, install_workspace
 
@@ -98,7 +99,7 @@ async def validation_error(_request: Request, _exc: RequestValidationError):
     return problem(422, "Invalid input", "Check the submitted fields or route parameters.", "invalid_input")
 
 
-def create_app(**workspace_options):
+def create_app(*, generation=None, note_keys=None, **workspace_options):
     api = FastAPI(title="EvidenceOS", version="0.1.0", docs_url=None, redoc_url=None)
     api.middleware("http")(prevent_status_caching)
     api.add_exception_handler(HTTPException, http_error)
@@ -110,7 +111,10 @@ def create_app(**workspace_options):
     install_ingestion(api)
     install_retrieval(api)
     api.include_router(investigations)
+    api.include_router(notes)
     api.include_router(evaluation)
+    api.state.generation = generation
+    api.state.note_keys = note_keys
     return api
 
 

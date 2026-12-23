@@ -213,6 +213,8 @@ code { font: 14px/1.5 Consolas, monospace; }
 .research-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .research-form > fieldset { display: grid; gap: 12px; }
 .research-form label { display: grid; gap: 5px; }
+.research-form .research-check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.research-check input { width: 1rem; min-height: 1rem; flex: none; }
 .research-form textarea { width: 100%; max-width: 100%; resize: vertical; }
 .research-form button { justify-self: start; margin-top: 0; }
 .research-form [role="alert"] { color: #922e20; }
@@ -230,7 +232,10 @@ code { font: 14px/1.5 Consolas, monospace; }
 .research-workspace blockquote { margin: 12px 0; padding-left: 12px; border-left: 2px solid var(--border);
   white-space: pre-wrap; overflow-wrap: anywhere; }
 .research-workspace details { margin-top: 12px; }
+.research-workspace details p { overflow-wrap: anywhere; }
 .research-workspace summary { cursor: pointer; }
+.draft-review > :is(h3, h4, p, ol, ul, blockquote, details) { margin-block: 0; }
+.draft-review fieldset.research-form { border: 0; padding: 0; }
 .comparison-list { margin: 0; padding: 0; list-style: none; }
 .comparison-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .comparison-passage { padding: 12px; background: #edf5f0; overflow-wrap: anywhere; }

@@ -204,8 +204,33 @@ paths:
       x-roles: [owner, editor]
       parameters: [{$ref: '#/components/parameters/Csrf'}, {$ref: '#/components/parameters/Idempotency'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/QueryInput'}}}}
-      description: Rank up to five excerpts and atomically persist the result and its pinned index/source/model revisions. Explicit generation returns model_unavailable.
+      description: Rank up to five excerpts and persist the result with pinned index and source revisions.
+        In generation mode the active local model selects an exact stored quotation or abstains.
+        Optional tools use only server-scoped arguments. A missing local runtime or active model returns model_unavailable.
       responses: {'200': {$ref: '#/components/responses/CompletedResearch'}, default: {$ref: '#/components/responses/Problem'}}
+  /api/v1/tenants/{tenant_id}/collections/{collection_id}/active-generator:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Collection'}]
+    get:
+      operationId: getLocalGeneratorStatus
+      responses:
+        '200':
+          description: Collection activation for the current local model configuration and runtime availability
+          content:
+            application/json:
+              schema: {type: object, required: [active, runtime_ready], properties: {active: {type: boolean}, runtime_ready: {type: boolean}}}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      operationId: enableLocalGenerator
+      x-roles: [owner]
+      parameters: [{$ref: '#/components/parameters/Csrf'}]
+      description: Activate the installed pinned local model for this collection.
+      responses:
+        '200':
+          description: Active model identifier
+          content:
+            application/json:
+              schema: {type: object, required: [id], properties: {id: {type: string, format: uuid}}}
+        default: {$ref: '#/components/responses/Problem'}
   /api/v1/tenants/{tenant_id}/queries/{query_id}:
     parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Query'}]
     get:
@@ -700,6 +725,7 @@ components:
         evidence: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/Citation'}}
         claims: {type: array, maxItems: 20, items: {type: object, required: [text, section_ids], properties: {text: {type: string, maxLength: 4000}, section_ids: {type: array, items: {type: string, format: uuid}}}}}
         disposition: {type: string, enum: [pending, evidence_only, answered, abstained, failed]}
+        proposal_id: {type: [string, 'null'], format: uuid, description: Visible only to the requesting owner or editor.}
         tool_calls: {type: array, maxItems: 3, items: {type: object, required: [ordinal, tool, decision], properties: {ordinal: {type: integer, minimum: 1, maximum: 3}, tool: {type: string, enum: [search_sections, fetch_section, compare_versions, propose_change_note]}, decision: {type: string, enum: [allowed, rejected, awaiting_confirmation]}}}}
     ComparisonInput:
       type: object
@@ -747,8 +773,7 @@ components:
           $ref: '#/components/schemas/Hash'
         confirmation_token:
           type: string
-          minLength: 32
-          maxLength: 256
+          pattern: '^[0-9a-f]{64}$'
           description: Deterministic server-signed token over purpose/key version/tenant/requesting actor/proposal/exact
             content hash/fixed integer-UTC expiry. Trusted UI only; never exposed to models or logs. Re-GET returns
             the same token without extending expiry.
@@ -772,7 +797,7 @@ components:
       required: [content_sha256, confirmation_token, user_confirmed]
       properties:
         content_sha256: {$ref: '#/components/schemas/Hash'}
-        confirmation_token: {type: string, minLength: 32, maxLength: 256}
+        confirmation_token: {type: string, pattern: '^[0-9a-f]{64}$'}
         user_confirmed: {const: true}
     EvaluationSuiteInput:
       type: object

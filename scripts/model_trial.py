@@ -111,7 +111,7 @@ def cpu_name():
         return platform.processor()
 
 
-def monitor(process, stop, metrics):
+def monitor(process, stop, metrics, *, total_seconds=TOTAL_SECONDS):
     kernel = ctypes.WinDLL("kernel32")
     kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
     kernel.OpenProcess.restype = wintypes.HANDLE
@@ -140,7 +140,7 @@ def monitor(process, stop, metrics):
                 raise TrialError("Available physical memory remained below the trial floor")
             if counters.peak_working_set > MAX_WORKING_SET:
                 raise TrialError("llama-server exceeded the working-set ceiling")
-            if time.monotonic() - started > TOTAL_SECONDS:
+            if total_seconds is not None and time.monotonic() - started > total_seconds:
                 raise TrialError("llama-server exceeded the total trial deadline")
             if stop.wait(0.2):
                 return
@@ -233,7 +233,32 @@ def completion_metrics(response, expected):
         raise TrialError("llama-server response lacked valid bounded generation metrics") from None
 
 
-def measure(report, directory, executable, model_path):
+def complete_baseline(report, key, started):
+    for index, (evidence, question, expected) in enumerate(PROBES, 1):
+        messages = [
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": f"Evidence: {evidence}\nQuestion: {question}"},
+        ]
+        request_started = time.monotonic()
+        if index == 1:
+            report["first_request_started_ms_since_launch"] = milliseconds(started)
+        try:
+            code, response = request_json(key, "/v1/chat/completions", REQUEST_SECONDS, {
+                **REQUEST, "messages": messages,
+            })
+        except TimeoutError:
+            report["interrupted_probe"] = {"id": index, "wall_ms": milliseconds(request_started)}
+            raise TrialError(f"Completion {index} exceeded the {REQUEST_SECONDS}-second deadline") from None
+        elapsed = milliseconds(request_started)
+        if code != 200 or elapsed > REQUEST_SECONDS * 1000:
+            raise TrialError(f"Completion {index} failed its response or time limit (HTTP {code})")
+        report["probes"].append({
+            "id": index, "phase": "cold_process" if index == 1 else "warm_process",
+            "wall_ms": elapsed, **completion_metrics(response, expected),
+        })
+
+
+def measure(report, directory, executable, model_path, complete):
     if loopback_bind(PORT) != "exclusive loopback bind succeeded":
         raise TrialError(f"Trial port {PORT} is unavailable")
     status = memory_status()
@@ -269,28 +294,7 @@ def measure(report, directory, executable, model_path):
             if not isinstance(template, str) or "enable_thinking" not in template:
                 raise TrialError("llama-server did not report the embedded Qwen template")
             report["model"]["chat_template_sha256"] = hashlib.sha256(template.encode("utf-8")).hexdigest()
-            for index, (evidence, question, expected) in enumerate(PROBES, 1):
-                messages = [
-                    {"role": "system", "content": SYSTEM},
-                    {"role": "user", "content": f"Evidence: {evidence}\nQuestion: {question}"},
-                ]
-                request_started = time.monotonic()
-                if index == 1:
-                    report["first_request_started_ms_since_launch"] = milliseconds(started)
-                try:
-                    code, response = request_json(key, "/v1/chat/completions", REQUEST_SECONDS, {
-                        **REQUEST, "messages": messages,
-                    })
-                except TimeoutError:
-                    report["interrupted_probe"] = {"id": index, "wall_ms": milliseconds(request_started)}
-                    raise TrialError(f"Completion {index} exceeded the {REQUEST_SECONDS}-second deadline") from None
-                elapsed = milliseconds(request_started)
-                if code != 200 or elapsed > REQUEST_SECONDS * 1000:
-                    raise TrialError(f"Completion {index} failed its response or time limit (HTTP {code})")
-                report["probes"].append({
-                    "id": index, "phase": "cold_process" if index == 1 else "warm_process",
-                    "wall_ms": elapsed, **completion_metrics(response, expected),
-                })
+            complete(report, key, started)
         except (OSError, http.client.HTTPException, KeyError, TypeError, ValueError) as exc:
             raise TrialError(f"llama-server request or response failed ({type(exc).__name__})") from None
         finally:
@@ -311,7 +315,7 @@ def milliseconds(started):
     return round((time.monotonic() - started) * 1000, 1)
 
 
-def run_trial(report, directory):
+def run_trial(report, directory, complete):
     if platform.system() != "Windows" or platform.machine().lower() not in {"amd64", "x86_64"}:
         raise TrialError("The pinned runtime requires x64 Windows")
     status = memory_status()
@@ -340,15 +344,21 @@ def run_trial(report, directory):
         raise TrialError(f"Pinned llama-server did not report build 6500 (exit {version.returncode})")
     report["runtime"]["observed_build"] = "6500 (a7a98e0f)"
     report["runtime"]["cpu_backend"] = backend.group(1).decode("ascii")
-    measure(report, directory, executable, model_path)
+    measure(report, directory, executable, model_path, complete)
 
 
-def run(*, no_mmap=False):
+def run(*, no_mmap=False, grounded=False):
+    complete, system, probes, request = complete_baseline, SYSTEM, PROBES, REQUEST
+    if grounded:
+        from scripts import grounded_trial
+
+        complete, system = grounded_trial.complete, grounded_trial.SYSTEM
+        probes, request = grounded_trial.PROBES, grounded_trial.CONFIG
     started_at = datetime.now(timezone.utc)
     directory = CACHE / f"{started_at:%Y%m%dT%H%M%SZ}-{uuid4().hex[:8]}"
     directory.mkdir(parents=True)
     report = {
-        "task": "E08", "status": "blocked", "mode": "local_model_hardware_trial",
+        "task": "E09" if grounded else "E08", "status": "blocked", "mode": "local_model_hardware_trial",
         "scope": "synthetic feasibility probes; no reviewed gold or final holdout data",
         "started_at_utc": started_at.isoformat(timespec="seconds"),
         "model": MODEL.copy(), "runtime": RUNTIME.copy(),
@@ -360,9 +370,9 @@ def run(*, no_mmap=False):
         },
         "configuration": {
             "flags": [*FLAGS, "--no-mmap"] if no_mmap else FLAGS,
-            "memory_mapping": not no_mmap, "request_settings": REQUEST, "probe_count": len(PROBES),
-            "prompt_set_revision": "synthetic-e08-v1",
-            "prompt_set_sha256": hashlib.sha256(json.dumps([SYSTEM, PROBES]).encode()).hexdigest(),
+            "memory_mapping": not no_mmap, "request_settings": request, "probe_count": len(probes),
+            "prompt_set_revision": "synthetic-e09-grounded-v1" if grounded else "synthetic-e08-v1",
+            "prompt_set_sha256": hashlib.sha256(json.dumps([system, probes]).encode()).hexdigest(),
             "min_available_physical_bytes": MIN_AVAILABLE, "max_working_set_bytes": MAX_WORKING_SET,
             "startup_limit_seconds": STARTUP_SECONDS, "request_limit_seconds": REQUEST_SECONDS,
             "process_limit_seconds": TOTAL_SECONDS,
@@ -371,7 +381,7 @@ def run(*, no_mmap=False):
         "probes": [],
     }
     try:
-        run_trial(report, directory)
+        run_trial(report, directory, complete)
         report["status"] = "measured"
     except TrialError as exc:
         report["blocker"] = str(exc)
@@ -384,7 +394,7 @@ def run(*, no_mmap=False):
         temporary = report_path.with_suffix(".tmp")
         temporary.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         temporary.replace(report_path)
-    print(f"E08 {report['status']}: {report_path.relative_to(ROOT)}")
+    print(f"{report['task']} {report['status']}: {report_path.relative_to(ROOT)}")
     if report["status"] == "blocked":
         print(report["blocker"])
         return 1

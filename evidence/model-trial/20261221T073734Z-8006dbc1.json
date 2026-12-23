@@ -1,0 +1,182 @@
+{
+  "task": "E09",
+  "status": "blocked",
+  "mode": "local_model_hardware_trial",
+  "scope": "synthetic feasibility probes; no reviewed gold or final holdout data",
+  "started_at_utc": "2026-12-21T07:37:34+00:00",
+  "model": {
+    "name": "Qwen3-1.7B-Q8_0.gguf",
+    "revision": "90862c4b9d2787eaed51d12237eafdfe7c5f6077",
+    "expected_sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+    "bytes": 1834426016,
+    "quantization": "Q8_0",
+    "license": "Apache-2.0",
+    "verified_sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+    "tokenizer_revision": "embedded GGUF tokenizer pinned by verified model SHA-256",
+    "chat_template_sha256": "57f1fd00f0013a2be96aa79b857391f27e23df5b5f847072b524c897e24d0361"
+  },
+  "runtime": {
+    "name": "llama-b6500-bin-win-cpu-x64.zip",
+    "revision": "a7a98e0fffed794396b3fbad4dcdbbc184963645",
+    "expected_sha256": "73e00267e852e666a6fce2c3fb7a2603dd1934a37259f3f45c2c1b6983fa605a",
+    "bytes": 13992302,
+    "license": "MIT",
+    "verified_sha256": "73e00267e852e666a6fce2c3fb7a2603dd1934a37259f3f45c2c1b6983fa605a",
+    "executable_sha256": "62e6a5fec588ff3ea6d26a507db4373e56c850db19b39239bd30f5e7d87751cd",
+    "observed_build": "6500 (a7a98e0f)",
+    "cpu_backend": "ggml-cpu-icelake.dll",
+    "exited_during_trial": null,
+    "elapsed_ms": 25828.0
+  },
+  "hardware": {
+    "os": "Windows",
+    "os_version": "10.0.26300",
+    "architecture": "AMD64",
+    "logical_cpus": 8,
+    "project_disk_free_bytes": 775039811584,
+    "processor": "11th Gen Intel(R) Core(TM) i5-11300H @ 3.10GHz",
+    "physical_ram_bytes": 8323588096,
+    "available_at_preflight_bytes": 2675355648,
+    "available_before_launch_bytes": 2661740544
+  },
+  "configuration": {
+    "flags": [
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "8080",
+      "--ctx-size",
+      "2048",
+      "--parallel",
+      "1",
+      "--threads",
+      "4",
+      "--threads-batch",
+      "4",
+      "--batch-size",
+      "128",
+      "--ubatch-size",
+      "128",
+      "--n-gpu-layers",
+      "0",
+      "--no-warmup",
+      "--no-context-shift",
+      "--no-webui",
+      "--jinja"
+    ],
+    "memory_mapping": true,
+    "request_settings": {
+      "temperature": 0,
+      "seed": 42,
+      "max_tokens": 96,
+      "cache_prompt": false,
+      "stream": false,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      },
+      "response_format": {
+        "type": "json_object",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "evidence"
+          ],
+          "properties": {
+            "evidence": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "quote"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "quote": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 180
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "probe_count": 3,
+    "prompt_set_revision": "synthetic-e09-grounded-v1",
+    "prompt_set_sha256": "8016f2b0754c6f84c353f97ae48a1a5419869ccc433e3b7b00e30840b49d56f4",
+    "min_available_physical_bytes": 268435456,
+    "max_working_set_bytes": 2684354560,
+    "startup_limit_seconds": 60,
+    "request_limit_seconds": 25,
+    "process_limit_seconds": 240,
+    "cold_definition": "new process, startup warmup disabled, OS file cache uncontrolled"
+  },
+  "probes": [
+    {
+      "id": 1,
+      "wall_ms": 7016.0,
+      "prompt_tokens": 185,
+      "generated_tokens": 34,
+      "verified_quotes": 1,
+      "synthetic_quotes": [
+        {
+          "chunk_id": "synthetic-1",
+          "quote": "The Atlas relay is painted amber."
+        }
+      ],
+      "matches_expected": true,
+      "expected_abstention": false
+    },
+    {
+      "id": 2,
+      "wall_ms": 11218.0,
+      "prompt_tokens": 196,
+      "generated_tokens": 66,
+      "verified_quotes": 2,
+      "synthetic_quotes": [
+        {
+          "chunk_id": "synthetic-1",
+          "quote": "Version v3 sends alerts to chat. Email is no longer used."
+        },
+        {
+          "chunk_id": "synthetic-2",
+          "quote": "Version v3 enables configurable alerts by default."
+        }
+      ],
+      "matches_expected": false,
+      "expected_abstention": false
+    },
+    {
+      "id": 3,
+      "wall_ms": 6297.0,
+      "prompt_tokens": 175,
+      "generated_tokens": 36,
+      "verified_quotes": 1,
+      "synthetic_quotes": [
+        {
+          "chunk_id": "synthetic-1",
+          "quote": "Nimbus is deployed to a staging cluster."
+        }
+      ],
+      "matches_expected": false,
+      "expected_abstention": true
+    }
+  ],
+  "memory": {
+    "samples": 124,
+    "min_available_physical_bytes": 330924032,
+    "peak_process_working_set_bytes": 2170232832
+  },
+  "startup_ms": 937.0,
+  "first_request_started_ms_since_launch": 953.0,
+  "blocker": "A grounded synthetic probe returned the wrong evidence or missed abstention"
+}

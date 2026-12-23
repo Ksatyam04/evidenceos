@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture } from './App';
 
@@ -6,6 +7,7 @@ const ready = { status: 'ok' };
 
 afterEach(() => {
   cleanup();
+  focusManager.setFocused(undefined);
   vi.unstubAllGlobals();
 });
 
@@ -93,5 +95,64 @@ describe('isolated workspace component fixtures with mocked HTTP', () => {
     await screen.findByRole('heading', { name: 'Sign in' });
     await screen.findByText('Your session ended. Sign in to continue.');
     expect(screen.queryByRole('link', { name: 'Collections' })).toBeNull();
+  });
+
+  it('requires explicit review and sends the exact draft confirmation', async () => {
+    const query = '00000000-0000-0000-0000-000000000003';
+    const proposal = '00000000-0000-0000-0000-000000000004';
+    const note = '00000000-0000-0000-0000-000000000005';
+    const queryUrl = `/api/v1/tenants/${tenant}/queries/${query}`;
+    const proposalUrl = `/api/v1/tenants/${tenant}/note-proposals/${proposal}`;
+    let contentHash = 'a'.repeat(64);
+    let draftTitle = 'Relay cover change';
+    const token = 'b'.repeat(64);
+    const text = 'The relay cover in v2 is painted amber.';
+    const request = vi.fn(async (path: string, _options: RequestInit) => {
+      if (path === '/api/v1/me') return Response.json({ user, memberships: [{ ...member, role: 'editor' }] });
+      if (path === '/health/ready') return Response.json(ready);
+      if (path === '/api/v1/auth/csrf') return Response.json({
+        csrf_token: 'synthetic-csrf-token', expires_at: '2099-01-01T00:00:00Z',
+      });
+      if (path === queryUrl) return Response.json({
+        id: query, tenant_id: tenant, question: 'What color is the cover?', mode: 'generation', disposition: 'answered',
+        claims: [{ text, section_ids: [] }], evidence: [], versions: [], archived: false,
+        provenance: { method: 'bm25', model: { revision: 'synthetic', tokenizer_revision: 'synthetic' } },
+        tool_calls: [{ ordinal: 1, tool: 'propose_change_note', decision: 'awaiting_confirmation' }],
+        proposal_id: proposal, investigation_id: query, collection_id: tenant,
+      });
+      if (path === proposalUrl) return Response.json({
+        id: proposal, tenant_id: tenant, query_id: query, status: 'pending',
+        content_sha256: contentHash, confirmation_token: token, expires_at: '2099-01-01T00:00:00Z',
+        payload: { title: draftTitle, observed_change: text, verification_steps: ['Check v2.'],
+          limitations: '', section_ids: [] },
+      });
+      if (path === `${proposalUrl}/confirm`) return Response.json({ id: note }, { status: 201 });
+      return Response.json({ items: [], next_cursor: null });
+    });
+    vi.stubGlobal('fetch', request);
+    render(<ComponentFixture path={`/workspaces/${tenant}/investigations?result=${query}`} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Review exact draft' }));
+    await screen.findByRole('heading', { name: 'Relay cover change' });
+    const confirm = screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm and save draft' });
+    expect(confirm.disabled).toBe(true);
+    expect(request.mock.calls.some(([path]) => path.endsWith('/confirm'))).toBe(false);
+    const reviewed = screen.getByRole<HTMLInputElement>('checkbox', { name: 'I reviewed this exact proposal.' });
+    fireEvent.click(reviewed);
+    expect(confirm.disabled).toBe(false);
+    // A changed response cannot carry the old review forward after a refetch.
+    draftTitle = 'Revised relay cover change';
+    contentHash = 'c'.repeat(64);
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await screen.findByRole('heading', { name: draftTitle });
+    expect(reviewed.checked).toBe(false);
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(reviewed);
+    fireEvent.click(confirm);
+    await screen.findByText('Draft note saved.');
+    const submitted = request.mock.calls.find(([path]) => path === `${proposalUrl}/confirm`);
+    expect(JSON.parse(String(submitted?.[1].body))).toEqual({
+      content_sha256: contentHash, confirmation_token: token, user_confirmed: true,
+    });
   });
 });

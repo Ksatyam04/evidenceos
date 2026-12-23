@@ -199,14 +199,15 @@ export function eventUrl(tenant: string) {
   return prefix + tenantPath(tenant) + '/events';
 }
 
-async function workspaceMutation(path: string, key: string, body?: FormData | Record<string, unknown>) {
+async function workspaceMutation(path: string, key: string, body?: FormData | Record<string, unknown>,
+                                 deadline = 42_000) {
   const headers = await csrfHeaders();
   headers.set('Idempotency-Key', key);
   if (body && !(body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
-    return request(path, { method: 'POST', headers, body: JSON.stringify(body) }, 42_000);
+    return request(path, { method: 'POST', headers, body: JSON.stringify(body) }, deadline);
   }
-  return request(path, { method: 'POST', headers, body }, 42_000);
+  return request(path, { method: 'POST', headers, body }, deadline);
 }
 
 export type EvaluationItem = {
@@ -277,7 +278,13 @@ type Hit = Passage & { document_version_id: string; document_id: string; title: 
 export type SavedQuery = {
   id: string; investigation_id: string; collection_id: string; archived: boolean; question: string;
   versions: SourceVersion[]; evidence: Hit[]; my_feedback: { rating: string } | null;
+  mode: 'retrieval' | 'generation';
+  disposition: 'evidence_only' | 'answered' | 'abstained' | 'failed';
+  claims: { text: string; section_ids: string[] }[];
+  tool_calls: { ordinal: number; tool: string; decision: string }[];
+  proposal_id: string | null;
   provenance: { index_revision_id: string; manifest_sha256: string; method: string;
+    prompt_revision?: string; generator?: { name: string; revision: string; runtime_revision: string };
     model: { revision: string; tokenizer_revision: string } };
 };
 type ReviewPassage = Passage & { excerpt: string; excerpt_truncated: boolean };
@@ -300,10 +307,38 @@ export async function readInvestigation(tenant: string, identifier: string, sign
 export async function readSavedQuery(tenant: string, identifier: string, signal: AbortSignal) {
   if (!id(identifier)) throw new ApiError(404, 'not_found');
   const value = object(await request(`${tenantPath(tenant)}/queries/${identifier}`, { signal }));
-  if (value.tenant_id !== tenant || value.id !== identifier || value.disposition !== 'evidence_only') {
+  if (value.tenant_id !== tenant || value.id !== identifier ||
+      !['evidence_only', 'answered', 'abstained', 'failed'].includes(String(value.disposition)) ||
+      !Array.isArray(value.claims) || !Array.isArray(value.tool_calls)) {
     throw new ApiError(0, 'unexpected_response');
   }
   return value as unknown as SavedQuery;
+}
+
+export async function readGenerator(tenant: string, collection: string, signal: AbortSignal) {
+  const value = object(await request(`${tenantPath(tenant)}/collections/${collection}/active-generator`, { signal }));
+  return { active: value.active === true, runtimeReady: value.runtime_ready === true };
+}
+
+export async function enableGenerator(tenant: string, collection: string) {
+  return request(`${tenantPath(tenant)}/collections/${collection}/active-generator`,
+    { method: 'PUT', headers: await csrfHeaders() });
+}
+
+type NoteProposal = {
+  id: string; status: 'pending' | 'confirmed' | 'expired' | 'rejected'; expires_at: string;
+  payload: { title: string; observed_change: string; verification_steps: string[]; limitations: string; section_ids: string[] };
+  content_sha256: string; confirmation_token: string;
+};
+
+export async function readNoteProposal(tenant: string, proposal: string, query: string, signal: AbortSignal) {
+  if (!id(proposal)) throw new ApiError(404, 'not_found');
+  const value = object(await request(`${tenantPath(tenant)}/note-proposals/${proposal}`, { signal }));
+  if (value.id !== proposal || value.tenant_id !== tenant || value.query_id !== query ||
+      typeof value.content_sha256 !== 'string' || typeof value.confirmation_token !== 'string') {
+    throw new ApiError(0, 'unexpected_response');
+  }
+  return value as unknown as NoteProposal;
 }
 
 export async function readComparison(tenant: string, identifier: string, signal: AbortSignal) {
@@ -334,7 +369,8 @@ export async function readIndexJob(tenant: string, job: string, signal: AbortSig
 }
 
 export async function sendResearch(tenant: string, path: string, key: string, body: Record<string, unknown>) {
-  const result = object(await workspaceMutation(tenantPath(tenant) + path, key, body));
+  const result = object(await workspaceMutation(tenantPath(tenant) + path, key, body,
+    body.mode === 'generation' ? 155_000 : undefined));
   const identifier = result.resource_id ?? result.id;
   if (!id(identifier)) throw new ApiError(0, 'unexpected_response');
   return { id: identifier, job: id(result.job_id) ? result.job_id : null };

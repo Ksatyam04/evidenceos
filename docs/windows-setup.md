@@ -14,7 +14,7 @@ E00 inventory recorded on 2026-12-01 IST against the checkout at bb6e9aa and the
 | CPU and memory | Intel Core i5-11300H, 4 physical cores and 8 logical processors. Windows reported 7.75 GiB of visible RAM and 0.89 GiB available in the recorded doctor run. |
 | Graphics | Intel Iris Xe and NVIDIA GTX 1650 detected. nvidia-smi reported 4,096 MiB of NVIDIA VRAM, 3,935 MiB free and driver 621.40. GPU inference compatibility is unverified. |
 | Workspace disk | D: had 726.14 GiB free. RAM, VRAM, disk and port observations are point-in-time. |
-| Local generation | Neither llama-server.exe nor llama-cli.exe was found on PATH. No model server was listening on the planned port. Model availability, fit and performance remain unmeasured. |
+| Local generation | At E00, neither llama-server.exe nor llama-cli.exe was on PATH. The optional E09 adapter starts the separately staged, pinned runtime. See the [CPU trial runbook](model-trial.md) for measured runs and resource limits. |
 
 ## Ports and database
 
@@ -60,7 +60,7 @@ npm.cmd ci --cache .cache/npm
 
 Use `python -m scripts.project` with Python 3.12. Commands that need application libraries use `.venv` automatically when launched with the system interpreter. You can also run `.\.venv\Scripts\python.exe -m scripts.project` directly. Use `npm.cmd` if PowerShell selects a restricted npm wrapper.
 
-After dependency installation, run `python -m scripts.project migrate` to bring the existing database baseline through migration 0008 and provision the private local worker key. Retain `.cache/ingestion-worker.key` when clearing local verification or build artifacts. Use `python -m scripts.project provision-local` if you need a new workspace account. Start the API with `python -m scripts.project serve`, the worker with `python -m scripts.project worker` and Vite with `npm.cmd run dev`. Open `http://127.0.0.1:5104` for the same-origin session and upload checks.
+After dependency installation, run `python -m scripts.project migrate` to bring the existing database baseline through migration 0009 and provision the private local worker key. Retain `.cache/ingestion-worker.key` when clearing local verification or build artifacts. Use `python -m scripts.project provision-local` if you need a new workspace account. Start the API with `python -m scripts.project serve`, the worker with `python -m scripts.project worker` and Vite with `npm.cmd run dev`. Open `http://127.0.0.1:5104` for the same-origin session and upload checks. The [README](../README.md#generate-a-cited-answer-and-review-a-draft) describes optional generation startup.
 
 Stage the two pinned MiniLM files before running smoke or verification. See the [retrieval runbook](retrieval.md). Run `python -m scripts.project verify` with the existing PostgreSQL service reachable and the local configuration readable. It uses the installed Microsoft Edge by default. Set `EVIDENCEOS_BROWSER_EXECUTABLE` to an existing compatible Chromium executable if needed. Each run uses an isolated browser profile and build directory under the project cache.
 
